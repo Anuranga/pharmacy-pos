@@ -11,7 +11,7 @@
                 <i class="fa-solid fa-boxes-packing text-indigo-600"></i>
                 <span>8. Inventory Asset Valuation Report</span>
             </h1>
-            <p class="text-xs text-slate-500 mt-1">Real-time stock valuation audit comparing purchase cost asset value against projected retail sales revenue.</p>
+            <p class="ui-subheading text-xs text-slate-500 mt-1">Real-time stock valuation audit comparing purchase cost asset value against projected retail sales revenue.</p>
         </div>
 
         <a href="{{ route('reports.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5">

@@ -25,7 +25,7 @@
                     <i class="fa-solid fa-rotate-left text-emerald-600"></i>
                     <span>Customer Billed Item Return (Sales Return)</span>
                 </h1>
-                <p class="text-xs text-slate-500 mt-0.5">
+                <p class="ui-subheading text-xs text-slate-500 mt-0.5">
                     Search by POS Invoice Number (`INV-...`) or select from recent bills to return items, restock good items to shelf, and refund or reduce customer debt.
                 </p>
             </div>

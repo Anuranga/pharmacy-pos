@@ -11,7 +11,7 @@
                 <i class="fa-solid fa-calculator text-emerald-600"></i>
                 <span>11. End-of-Day (EOD) Z-Report & Cash Reconciliation</span>
             </h1>
-            <p class="text-xs text-slate-500 mt-1">Cash register closure voucher reconciling physical cash drawer, electronic receipts, customer debt tabs, and cashier sales.</p>
+            <p class="ui-subheading text-xs text-slate-500 mt-1">Cash register closure voucher reconciling physical cash drawer, electronic receipts, customer debt tabs, and cashier sales.</p>
         </div>
 
         <div class="flex items-center gap-2">

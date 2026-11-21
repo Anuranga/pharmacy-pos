@@ -11,7 +11,7 @@
                 <i class="fa-solid fa-triangle-exclamation text-amber-500"></i>
                 <span>9. FEFO Expiry Alerts Dashboard</span>
             </h1>
-            <p class="text-xs text-slate-500 mt-1">Multi-tier shelf life surveillance: Expired (Red - Auto Blocked from POS), Critical &le; 30 days (Orange), and Near Expiry &le; 90 days (Yellow).</p>
+            <p class="ui-subheading text-xs text-slate-500 mt-1">Multi-tier shelf life surveillance: Expired (Red - Auto Blocked from POS), Critical &le; 30 days (Orange), and Near Expiry &le; 90 days (Yellow).</p>
         </div>
 
         <a href="{{ route('reports.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5">

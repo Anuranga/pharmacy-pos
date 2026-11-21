@@ -25,7 +25,7 @@
                 <i class="fa-solid fa-truck-ramp-box text-emerald-600"></i>
                 <span>Procurement: New Goods Received Note (GRN)</span>
             </h1>
-            <p class="text-xs text-slate-500 mt-1">Receive drug consignments, register batch numbers & expiry dates, update inventory, and log supplier accounts payable.</p>
+            <p class="ui-subheading text-xs text-slate-500 mt-1">Receive drug consignments, register batch numbers & expiry dates, update inventory, and log supplier accounts payable.</p>
         </div>
 
         <a href="{{ route('grn.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5">
@@ -77,7 +77,7 @@
                     <h3 class="font-display font-bold text-sm text-slate-900 flex items-center gap-2">
                         <i class="fa-solid fa-table-list text-emerald-600"></i> Consignment Line Items
                     </h3>
-                    <p class="text-[11px] text-slate-500">Fill drug name, batch number, expiry date, quantities and pricing per line.</p>
+                    <p class="ui-subheading text-[11px] text-slate-500">Fill drug name, batch number, expiry date, quantities and pricing per line.</p>
                 </div>
 
                 <button type="button" @click="addLineItem()" 

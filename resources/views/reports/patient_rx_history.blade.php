@@ -11,7 +11,7 @@
                 <i class="fa-solid fa-file-prescription text-cyan-600"></i>
                 <span>7. Patient Rx & Controlled Drug Regulatory Log</span>
             </h1>
-            <p class="text-xs text-slate-500 mt-1">Regulatory tracking of prescription-only medications and Form-D controlled dangerous drugs indexed by doctor SLMC and patient credentials.</p>
+            <p class="ui-subheading text-xs text-slate-500 mt-1">Regulatory tracking of prescription-only medications and Form-D controlled dangerous drugs indexed by doctor SLMC and patient credentials.</p>
         </div>
 
         <a href="{{ route('reports.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5">

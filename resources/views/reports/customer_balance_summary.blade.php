@@ -11,7 +11,7 @@
                 <i class="fa-solid fa-scale-balanced text-blue-600"></i>
                 <span>4. Customer Balance Summary</span>
             </h1>
-            <p class="text-xs text-slate-500 mt-1">Consolidated debt balances of all registered customer accounts compared to approved credit caps.</p>
+            <p class="ui-subheading text-xs text-slate-500 mt-1">Consolidated debt balances of all registered customer accounts compared to approved credit caps.</p>
         </div>
 
         <a href="{{ route('reports.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5">

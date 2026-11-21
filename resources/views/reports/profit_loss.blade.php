@@ -11,7 +11,7 @@
                 <i class="fa-solid fa-chart-pie text-emerald-600"></i>
                 <span>10. Profit & Loss Statement (P&L)</span>
             </h1>
-            <p class="text-xs text-slate-500 mt-1">Net profit margin analysis factoring in gross revenues, Cost of Goods Sold (COGS), discounts, and inventory write-offs.</p>
+            <p class="ui-subheading text-xs text-slate-500 mt-1">Net profit margin analysis factoring in gross revenues, Cost of Goods Sold (COGS), discounts, and inventory write-offs.</p>
         </div>
 
         <a href="{{ route('reports.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5">

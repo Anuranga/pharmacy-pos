@@ -353,10 +353,26 @@ class POSController extends Controller
 
                 if ($paymentType === 'cash' && ($amountPaid + 0.005) < $grandTotal) {
                     $shortfall = round($grandTotal - $amountPaid, 2);
-                    throw new Exception("Insufficient Cash Tendered! Total Bill is Rs. " . number_format($grandTotal, 2) . ", but Cash Entered is Rs. " . number_format($amountPaid, 2) . " (Shortfall: Rs. " . number_format($shortfall, 2) . "). Walk-in / Cash sales must pay the full bill amount.");
-                }
 
-                if ($paymentType === 'credit_lending') {
+                    if (!$customerId) {
+                        // Walk-in / Cash Customer cannot pay less than the bill amount
+                        throw new Exception("Insufficient Cash Tendered! Total Bill is Rs. " . number_format($grandTotal, 2) . ", but Cash Entered is Rs. " . number_format($amountPaid, 2) . " (Shortfall: Rs. " . number_format($shortfall, 2) . "). Walk-in / Cash customers must pay the full bill amount.");
+                    }
+
+                    // Normal Registered Customer paying partial cash: add unpaid balance to credit and enforce credit limit
+                    $customer = Customer::where('id', $customerId)->lockForUpdate()->firstOrFail();
+                    $projectedDebt = (float) $customer->current_debt_balance + $shortfall;
+
+                    if ($projectedDebt > ((float) $customer->credit_limit + 0.005)) {
+                        $excess = $projectedDebt - (float) $customer->credit_limit;
+                        throw new Exception("Credit Limit Exceeded for {$customer->name}! Credit limit is Rs. " . number_format($customer->credit_limit, 2) . ", current debt is Rs. " . number_format($customer->current_debt_balance, 2) . ", and unpaid balance of Rs. " . number_format($shortfall, 2) . " would exceed their limit by Rs. " . number_format($excess, 2) . ".");
+                    }
+
+                    $customer->current_debt_balance = $projectedDebt;
+                    $customer->save();
+
+                    $balanceDue = $shortfall;
+                } elseif ($paymentType === 'credit_lending') {
                     if (!$customerId) {
                         throw new Exception("Customer Lending requires selecting a registered customer.");
                     }
@@ -364,9 +380,9 @@ class POSController extends Controller
                     $customer = Customer::where('id', $customerId)->lockForUpdate()->firstOrFail();
                     $projectedDebt = (float) $customer->current_debt_balance + $grandTotal;
 
-                    if ($projectedDebt > (float) $customer->credit_limit) {
+                    if ($projectedDebt > ((float) $customer->credit_limit + 0.005)) {
                         $excess = $projectedDebt - (float) $customer->credit_limit;
-                        throw new Exception("Credit Limit Exceeded! Customer limit is Rs. {$customer->credit_limit}, current debt is Rs. {$customer->current_debt_balance}. Bill would exceed limit by Rs. " . number_format($excess, 2));
+                        throw new Exception("Credit Limit Exceeded! Customer limit is Rs. " . number_format($customer->credit_limit, 2) . ", current debt is Rs. " . number_format($customer->current_debt_balance, 2) . ". Bill would exceed limit by Rs. " . number_format($excess, 2));
                     }
 
                     // Increment customer's debt
@@ -379,17 +395,17 @@ class POSController extends Controller
                     $balanceDue = max(0.0, round($grandTotal - $amountPaid, 2));
                     if ($balanceDue > 0 && $customerId) {
                         $customer = Customer::where('id', $customerId)->lockForUpdate()->firstOrFail();
-                        $customer->current_debt_balance += $balanceDue;
+                        $projectedDebt = (float) $customer->current_debt_balance + $balanceDue;
+                        if ($projectedDebt > ((float) $customer->credit_limit + 0.005)) {
+                            $excess = $projectedDebt - (float) $customer->credit_limit;
+                            throw new Exception("Credit Limit Exceeded! Customer limit is Rs. " . number_format($customer->credit_limit, 2) . ", current debt is Rs. " . number_format($customer->current_debt_balance, 2) . ". Bill would exceed limit by Rs. " . number_format($excess, 2));
+                        }
+                        $customer->current_debt_balance = $projectedDebt;
                         $customer->save();
                     }
                 } else {
-                    // Cash, Card, QR
-                    if ($amountPaid < $grandTotal && $paymentType === 'cash') {
-                        // In cash mode, if amount_paid is entered less than grand_total, allow exact match if omitted
-                        if ($amountPaid <= 0) {
-                            $amountPaid = $grandTotal;
-                        }
-                    } elseif ($amountPaid <= 0) {
+                    // Cash (paid >= grandTotal), Card, QR
+                    if ($amountPaid <= 0) {
                         $amountPaid = $grandTotal;
                     }
                     $balanceDue = max(0.0, round($grandTotal - $amountPaid, 2));
@@ -484,7 +500,7 @@ class POSController extends Controller
                     ->increment('stock_quantity', $item->quantity);
             }
 
-            if ($sale->payment_type === 'credit_lending' && $sale->customer_id) {
+            if ((float) $sale->balance_due > 0 && $sale->customer_id) {
                 $customer = Customer::where('id', $sale->customer_id)->lockForUpdate()->first();
                 if ($customer) {
                     $customer->current_debt_balance = max(0.0, (float) $customer->current_debt_balance - (float) $sale->balance_due);

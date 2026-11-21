@@ -291,16 +291,20 @@
 
                 <!-- Customer Credit Alert (Shown if customer selected) -->
                 <template x-if="selectedCustomer">
-                    <div class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[11px] flex items-center justify-between">
-                        <div class="flex items-center gap-2">
+                    <div class="px-2.5 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5">
+                            <i class="fa-solid fa-user-check text-emerald-600 text-[10px]"></i>
                             <span class="font-bold text-slate-800" x-text="selectedCustomer.name"></span>
                             <span class="text-[10px] text-slate-500 font-mono" x-text="'(' + selectedCustomer.phone + ')'"></span>
                         </div>
-                        <div class="flex items-center gap-1.5">
-                            <span class="text-[10px] text-slate-500">Available Credit:</span>
-                            <span class="font-bold font-mono text-xs"
-                                  :class="selectedCustomer.remaining_credit < grandTotal ? 'text-rose-600' : 'text-emerald-700'"
-                                  x-text="'Rs. ' + parseFloat(selectedCustomer.remaining_credit).toFixed(2)"></span>
+                        <div class="flex items-center gap-3 font-mono text-[10px]">
+                            <span>Limit: <strong class="text-slate-800" x-text="'Rs. ' + parseFloat(selectedCustomer.credit_limit || 0).toFixed(2)"></strong></span>
+                            <span>Debt: <strong class="text-amber-700" x-text="'Rs. ' + parseFloat(selectedCustomer.current_debt_balance || 0).toFixed(2)"></strong></span>
+                            <span>Available Credit:
+                                <strong class="text-xs"
+                                        :class="Math.max(0, parseFloat(selectedCustomer.credit_limit || 0) - parseFloat(selectedCustomer.current_debt_balance || 0)) < grandTotal ? 'text-rose-600' : 'text-emerald-700'"
+                                        x-text="'Rs. ' + Math.max(0, parseFloat(selectedCustomer.credit_limit || 0) - parseFloat(selectedCustomer.current_debt_balance || 0)).toFixed(2)"></strong>
+                            </span>
                         </div>
                     </div>
                 </template>
@@ -846,15 +850,31 @@
                     </div>
 
                     <template x-if="paymentType === 'cash'">
+                        <div class="pt-2 border-t border-slate-800 space-y-1.5 text-xs">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <span class="text-slate-400">Cash Tendered:</span>
+                                    <strong class="font-mono text-white ml-1" x-text="'Rs. ' + effectiveCashPaid.toFixed(2)"></strong>
+                                </div>
+                                <template x-if="effectiveCashPaid >= grandTotal">
+                                    <div>
+                                        <span class="text-slate-400">Change Return:</span>
+                                        <strong class="font-mono text-teal-400 ml-1" x-text="'Rs. ' + Math.max(0, effectiveCashPaid - grandTotal).toFixed(2)"></strong>
+                                    </div>
+                                </template>
+                                <template x-if="selectedCustomer && effectiveCashPaid < grandTotal">
+                                    <div>
+                                        <span class="text-amber-300">Added to Credit:</span>
+                                        <strong class="font-mono text-amber-400 ml-1" x-text="'Rs. ' + Math.max(0, grandTotal - effectiveCashPaid).toFixed(2)"></strong>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+                    <template x-if="paymentType === 'credit_lending' && selectedCustomer">
                         <div class="pt-2 border-t border-slate-800 flex items-center justify-between text-xs">
-                            <div>
-                                <span class="text-slate-400">Cash Tendered:</span>
-                                <strong class="font-mono text-white ml-1" x-text="'Rs. ' + ((parseFloat(tenderedAmount) || grandTotal)).toFixed(2)"></strong>
-                            </div>
-                            <div>
-                                <span class="text-slate-400">Change Return:</span>
-                                <strong class="font-mono text-teal-400 ml-1" x-text="'Rs. ' + Math.max(0, ((parseFloat(tenderedAmount) || grandTotal) - grandTotal)).toFixed(2)"></strong>
-                            </div>
+                            <span class="text-purple-300">Billed to Customer Credit:</span>
+                            <strong class="font-mono text-purple-300" x-text="'Rs. ' + grandTotal.toFixed(2)"></strong>
                         </div>
                     </template>
                 </div>
@@ -1235,6 +1255,14 @@ function posTerminal() {
             return tendered - this.grandTotal;
         },
 
+        get effectiveCashPaid() {
+            if (this.tenderedAmount === '' || this.tenderedAmount === null || typeof this.tenderedAmount === 'undefined') {
+                return this.grandTotal;
+            }
+            const parsed = parseFloat(this.tenderedAmount);
+            return isNaN(parsed) ? this.grandTotal : Math.max(0, parsed);
+        },
+
         // Checkout & Transaction Execution
         async submitCheckout(confirmed = false) {
             if (this.cart.length === 0) return;
@@ -1251,40 +1279,60 @@ function posTerminal() {
                 return;
             }
 
-            // 2. Prevent Walk-in / Cash Underpayment (e.g., Bill is 270 and cashier enters 200)
-            if (this.paymentType === 'cash' && this.tenderedAmount !== '' && this.tenderedAmount !== null) {
-                const enteredCash = parseFloat(this.tenderedAmount);
-                if (!isNaN(enteredCash) && (enteredCash + 0.005) < this.grandTotal) {
-                    const shortfall = (this.grandTotal - enteredCash).toFixed(2);
-                    Swal.fire({
-                        icon: 'error',
-                        title: 'Insufficient Cash Tendered!',
-                        html: `<div class="text-left text-xs bg-rose-50 p-3.5 rounded-2xl border border-rose-200 space-y-1.5 mt-2">
-                                <div class="flex justify-between"><span class="text-slate-600">Total Bill Amount:</span> <strong class="font-mono text-slate-900">Rs. ${this.grandTotal.toFixed(2)}</strong></div>
-                                <div class="flex justify-between"><span class="text-slate-600">Cash Entered:</span> <strong class="font-mono text-rose-600">Rs. ${enteredCash.toFixed(2)}</strong></div>
-                                <div class="flex justify-between pt-1 border-t border-rose-200"><span class="font-bold text-rose-800">Shortfall Amount:</span> <strong class="font-mono text-rose-700">Rs. ${shortfall}</strong></div>
-                               </div>
-                               <p class="text-xs text-slate-500 mt-2.5">Walk-in / Cash transactions cannot be completed for less than the bill total. Please enter at least <strong>Rs. ${this.grandTotal.toFixed(2)}</strong> or switch to a registered customer under <strong>Lending</strong>.</p>`,
-                        confirmButtonColor: '#e11d48',
-                        confirmButtonText: 'Fix Tendered Cash'
-                    });
-                    return;
-                }
+            const hasExplicitCashInput = (this.tenderedAmount !== '' && this.tenderedAmount !== null && typeof this.tenderedAmount !== 'undefined');
+            const enteredCash = hasExplicitCashInput ? Math.max(0, parseFloat(this.tenderedAmount) || 0) : this.grandTotal;
+            const isUnderBillCash = (this.paymentType === 'cash' && hasExplicitCashInput && (enteredCash + 0.005) < this.grandTotal);
+
+            // 2. Walk-in / Cash Customer (NO Customer Name selected): Block under-bill cash amount
+            if (!this.selectedCustomer && isUnderBillCash) {
+                const shortfall = (this.grandTotal - enteredCash).toFixed(2);
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Insufficient Cash Tendered! (Cash Customer)',
+                    html: `<div class="text-left text-xs bg-rose-50 p-3.5 rounded-2xl border border-rose-200 space-y-1.5 mt-2">
+                            <div class="flex justify-between"><span class="text-slate-600">Customer Type:</span> <strong class="text-slate-900">Walk-in / Cash Customer</strong></div>
+                            <div class="flex justify-between"><span class="text-slate-600">Total Bill Amount:</span> <strong class="font-mono text-slate-900">Rs. ${this.grandTotal.toFixed(2)}</strong></div>
+                            <div class="flex justify-between"><span class="text-slate-600">Cash Entered:</span> <strong class="font-mono text-rose-600">Rs. ${enteredCash.toFixed(2)}</strong></div>
+                            <div class="flex justify-between pt-1 border-t border-rose-200"><span class="font-bold text-rose-800">Shortfall Amount:</span> <strong class="font-mono text-rose-700">Rs. ${shortfall}</strong></div>
+                           </div>
+                           <p class="text-xs text-slate-500 mt-2.5">Walk-in / Cash customers cannot pay less than the bill total. Please enter at least <strong>Rs. ${this.grandTotal.toFixed(2)}</strong> or select a registered customer with a credit limit.</p>`,
+                    confirmButtonColor: '#e11d48',
+                    confirmButtonText: 'Fix Tendered Cash'
+                });
+                return;
             }
 
-            // 3. Check lending limit
-            if (this.paymentType === 'credit_lending') {
-                if (!this.selectedCustomer) {
-                    this.selectLendingMode();
-                    return;
-                }
-                const projectedDebt = parseFloat(this.selectedCustomer.current_debt_balance) + this.grandTotal;
-                if (projectedDebt > parseFloat(this.selectedCustomer.credit_limit)) {
+            // 3. Normal Registered Customer (Customer with a Name): Check Credit Limit if paying less than bill or using Credit/Lending
+            if (this.paymentType === 'credit_lending' && !this.selectedCustomer) {
+                this.selectLendingMode();
+                return;
+            }
+
+            if (this.selectedCustomer && (this.paymentType === 'credit_lending' || isUnderBillCash)) {
+                const paidNow = this.paymentType === 'credit_lending' ? 0 : enteredCash;
+                const creditPortion = Math.max(0, this.grandTotal - paidNow);
+                const currentDebt = parseFloat(this.selectedCustomer.current_debt_balance) || 0;
+                const creditLimit = parseFloat(this.selectedCustomer.credit_limit) || 0;
+                const availableCredit = Math.max(0, creditLimit - currentDebt);
+                const projectedDebt = currentDebt + creditPortion;
+
+                if (creditPortion > 0.005 && projectedDebt > (creditLimit + 0.005)) {
+                    const excessAmount = (projectedDebt - creditLimit).toFixed(2);
                     Swal.fire({
-                        icon: 'error',
-                        title: 'Credit Limit Exceeded',
-                        text: `Customer limit is Rs. ${this.selectedCustomer.credit_limit}. Current debt is Rs. ${this.selectedCustomer.current_debt_balance}. This bill would exceed their limit.`,
-                        confirmButtonColor: '#059669'
+                        icon: 'warning',
+                        title: 'Customer Credit Limit Exceeded!',
+                        html: `<div class="text-left text-xs bg-amber-50 p-3.5 rounded-2xl border border-amber-200 space-y-1.5 mt-2">
+                                <div class="flex justify-between"><span class="text-slate-600">Customer:</span> <strong class="text-slate-900">${this.selectedCustomer.name}</strong></div>
+                                <div class="flex justify-between"><span class="text-slate-600">Approved Credit Limit:</span> <strong class="font-mono text-slate-900">Rs. ${creditLimit.toFixed(2)}</strong></div>
+                                <div class="flex justify-between"><span class="text-slate-600">Current Debt Balance:</span> <strong class="font-mono text-amber-700">Rs. ${currentDebt.toFixed(2)}</strong></div>
+                                <div class="flex justify-between"><span class="text-slate-600">Available Credit Remaining:</span> <strong class="font-mono text-emerald-700">Rs. ${availableCredit.toFixed(2)}</strong></div>
+                                <div class="flex justify-between pt-1 border-t border-amber-200"><span class="text-slate-600">Total Bill / Cash Paid:</span> <strong class="font-mono text-slate-900">Rs. ${this.grandTotal.toFixed(2)} / Paid Rs. ${paidNow.toFixed(2)}</strong></div>
+                                <div class="flex justify-between"><span class="font-bold text-rose-700">Unpaid Bill Balance (To Credit):</span> <strong class="font-mono text-rose-700">Rs. ${creditPortion.toFixed(2)}</strong></div>
+                                <div class="flex justify-between pt-1 border-t border-amber-200"><span class="font-bold text-rose-800">Exceeds Credit Limit By:</span> <strong class="font-mono text-rose-700">Rs. ${excessAmount}</strong></div>
+                               </div>
+                               <p class="text-xs text-slate-500 mt-2.5">This customer's credit limit of <strong>Rs. ${creditLimit.toFixed(2)}</strong> cannot cover the unpaid balance of <strong>Rs. ${creditPortion.toFixed(2)}</strong>. Please collect at least <strong>Rs. ${(this.grandTotal - availableCredit).toFixed(2)}</strong> or increase their credit limit.</p>`,
+                        confirmButtonColor: '#d97706',
+                        confirmButtonText: 'Adjust Payment / Credit'
                     });
                     return;
                 }
@@ -1307,7 +1355,7 @@ function posTerminal() {
                 })),
                 customer_id: this.selectedCustomerId || null,
                 payment_type: this.paymentType,
-                amount_paid: this.paymentType === 'cash' ? (parseFloat(this.tenderedAmount) || this.grandTotal) : this.grandTotal,
+                amount_paid: this.paymentType === 'cash' ? enteredCash : (this.paymentType === 'credit_lending' ? 0 : this.grandTotal),
                 discount_amount: parseFloat(this.discountAmount) || 0,
                 tax_amount: 0,
                 doctor_name: this.doctorName || null,
@@ -1328,6 +1376,15 @@ function posTerminal() {
                 const data = await res.json();
 
                 if (data.success) {
+                    // Update customer debt balance in local customersList if a customer was billed
+                    if (data.sale && data.sale.customer) {
+                        const idx = this.customersList.findIndex(c => c.id == data.sale.customer.id);
+                        if (idx > -1) {
+                            this.customersList[idx].current_debt_balance = data.sale.customer.current_debt_balance;
+                            this.customersList[idx].remaining_credit = Math.max(0, parseFloat(data.sale.customer.credit_limit || 0) - parseFloat(data.sale.customer.current_debt_balance || 0));
+                        }
+                    }
+
                     // Show receipt
                     this.currentReceiptUrl = data.receipt_url;
                     this.showReceiptModal = true;

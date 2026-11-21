@@ -194,7 +194,7 @@
                 <h1 class="text-2xl font-extrabold font-display text-slate-900 tracking-tight mt-1">
                     Item Stock Movement & Date-Range Comparison Report
                 </h1>
-                <p class="text-xs text-slate-500 mt-0.5">
+                <p class="ui-subheading text-xs text-slate-500 mt-0.5">
                     Comparing Opening / Initial Stock on <strong>{{ $startLabel }} ({{ $startShort }})</strong> vs. Closing Stock on <strong>{{ $endLabel }} ({{ $endShort }})</strong> with Net Stock Difference.
                 </p>
             </div>

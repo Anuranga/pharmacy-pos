@@ -11,7 +11,7 @@
                 <i class="fa-solid fa-wallet text-emerald-600"></i>
                 <span>6. Customer Extra Payments & Advance Deposits</span>
             </h1>
-            <p class="text-xs text-slate-500 mt-1">Audit log of customer advance funds, deposit receipts, and unallocated credits.</p>
+            <p class="ui-subheading text-xs text-slate-500 mt-1">Audit log of customer advance funds, deposit receipts, and unallocated credits.</p>
         </div>
 
         <a href="{{ route('reports.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5">

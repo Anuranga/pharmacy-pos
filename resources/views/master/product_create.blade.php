@@ -18,7 +18,7 @@
                 <i class="fa-solid fa-plus-circle text-emerald-600"></i>
                 <span>Register New Medication into Master Catalog</span>
             </h1>
-            <p class="text-xs text-slate-500 mt-1">Specify scientific composition, therapeutic classification, barcode SKU, and reorder triggers.</p>
+            <p class="ui-subheading text-xs text-slate-500 mt-1">Specify scientific composition, therapeutic classification, barcode SKU, and reorder triggers.</p>
         </div>
 
         <form method="POST" action="{{ route('master.products.store') }}" class="space-y-4 text-xs">

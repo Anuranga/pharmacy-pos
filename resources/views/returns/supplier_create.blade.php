@@ -45,7 +45,7 @@
                     <i class="fa-solid fa-truck-arrow-right fa-flip-horizontal text-indigo-600"></i>
                     <span>Shop GRN Return to Supplier (Purchase Return / Debit Note)</span>
                 </h1>
-                <p class="text-xs text-slate-500 mt-0.5">
+                <p class="ui-subheading text-xs text-slate-500 mt-0.5">
                     Return received GRN items or expiring/damaged batches to the supplier, automatically deducting inventory stock and reducing Supplier Accounts Payable.
                 </p>
             </div>

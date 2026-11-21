@@ -11,7 +11,7 @@
                 <i class="fa-solid fa-trophy text-amber-500"></i>
                 <span>5. Sales by Customer (Revenue Ranking)</span>
             </h1>
-            <p class="text-xs text-slate-500 mt-1">Customer rankings by gross billing contribution, invoice frequency, and average order value.</p>
+            <p class="ui-subheading text-xs text-slate-500 mt-1">Customer rankings by gross billing contribution, invoice frequency, and average order value.</p>
         </div>
 
         <a href="{{ route('reports.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5">
