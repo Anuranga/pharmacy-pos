@@ -187,9 +187,9 @@
                 </div>
 
                 <!-- Add Specific Item to Report Row Picker -->
-                <div class="lg:col-span-3 relative" @click.outside="itemDropdownOpen = false">
+                <div class="lg:col-span-2 relative" @click.outside="itemDropdownOpen = false">
                     <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1 text-[11px]">
-                        + Add Specific Item(s) to Report
+                        + Add Specific Item(s)
                     </label>
                     <div class="relative">
                         <i class="fa-solid fa-plus-circle text-emerald-600 absolute left-3 top-2.5"></i>
@@ -197,13 +197,13 @@
                                x-model="itemPickerQuery"
                                @focus="itemDropdownOpen = true"
                                @input="itemDropdownOpen = true"
-                               placeholder="Search & click item to add row..."
+                               placeholder="Search item to pin..."
                                class="w-full pl-8 pr-3 py-2 bg-emerald-50/50 border border-emerald-300 rounded-xl text-xs font-medium focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none">
                     </div>
 
                     <!-- Autocomplete Dropdown -->
                     <div x-show="itemDropdownOpen && filteredCatalog.length > 0" x-cloak
-                         class="absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-2xl shadow-2xl max-h-60 overflow-y-auto z-40 divide-y divide-slate-100">
+                         class="absolute left-0 right-0 mt-1 min-w-[260px] bg-white border border-slate-200 rounded-2xl shadow-2xl max-h-60 overflow-y-auto z-40 divide-y divide-slate-100">
                         <template x-for="prod in filteredCatalog" :key="prod.id">
                             <button type="button"
                                     @click="addProductToSelection(prod)"
@@ -216,6 +216,23 @@
                             </button>
                         </template>
                     </div>
+                </div>
+
+                <!-- Rows Per Page Selector -->
+                <div class="lg:col-span-1">
+                    <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1 text-[11px]">
+                        Per Page
+                    </label>
+                    <select name="per_page"
+                            @change="submitWithLoader('Updating Page Size...')"
+                            class="w-full px-2 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold text-xs text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer">
+                        @php $pp = $perPageInput ?? 50; @endphp
+                        <option value="25" {{ $pp == 25 ? 'selected' : '' }}>25</option>
+                        <option value="50" {{ $pp == 50 ? 'selected' : '' }}>50</option>
+                        <option value="100" {{ $pp == 100 ? 'selected' : '' }}>100</option>
+                        <option value="250" {{ $pp == 250 ? 'selected' : '' }}>250</option>
+                        <option value="all" {{ $pp === 'all' ? 'selected' : '' }}>All</option>
+                    </select>
                 </div>
 
                 <!-- Filter / Generate Button -->
@@ -409,9 +426,13 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200 text-slate-700 font-medium">
-                    @forelse($reportRows as $index => $row)
+                    @php
+                        $displayRows = $paginatedRows ?? $reportRows;
+                        $rowStartOffset = isset($paginatedRows) ? (($paginatedRows->currentPage() - 1) * $paginatedRows->perPage()) : 0;
+                    @endphp
+                    @forelse($displayRows as $index => $row)
                     <tr class="hover:bg-slate-50/90 transition-colors">
-                        <td class="py-2.5 px-3 font-mono text-slate-400">{{ $index + 1 }}</td>
+                        <td class="py-2.5 px-3 font-mono text-slate-400">{{ $rowStartOffset + $loop->iteration }}</td>
                         <td class="py-2.5 px-3 font-mono text-[11px] font-semibold text-slate-600">{{ $row['barcode_sku'] }}</td>
                         <td class="py-2.5 px-3">
                             <div class="font-bold text-slate-900">{{ $row['brand_name'] }}</div>
@@ -521,6 +542,18 @@
             </table>
         </div>
 
+        <!-- Pagination Controls Bar (No Print) -->
+        @if(isset($paginatedRows) && $paginatedRows->hasPages())
+        <div class="no-print pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div class="text-slate-500 font-medium">
+                Showing <strong class="text-slate-800">{{ $paginatedRows->firstItem() }}</strong> to <strong class="text-slate-800">{{ $paginatedRows->lastItem() }}</strong> of <strong class="text-emerald-700">{{ number_format($paginatedRows->total()) }}</strong> filtered items
+            </div>
+            <div>
+                {{ $paginatedRows->withQueryString()->links() }}
+            </div>
+        </div>
+        @endif
+
     </div>
 
 </div>
@@ -587,15 +620,22 @@ function stockMovementReportApp() {
             this.selectedCategoryIds = [];
         },
 
+        submitWithLoader(msg = 'Calculating Stock Movements...') {
+            if (typeof window.showPageLoader === 'function') {
+                window.showPageLoader(msg, 'Please wait while report rows are prepared');
+            }
+            this.$nextTick(() => this.$refs.filterForm.submit());
+        },
+
         removeCategoryFromSelection(id) {
             const numId = parseInt(id);
             this.selectedCategoryIds = this.selectedCategoryIds.filter(x => x !== numId);
-            this.$nextTick(() => this.$refs.filterForm.submit());
+            this.submitWithLoader('Updating Selected Categories...');
         },
 
         clearCategoriesAndSubmit() {
             this.selectedCategoryIds = [];
-            this.$nextTick(() => this.$refs.filterForm.submit());
+            this.submitWithLoader('Loading All Categories...');
         },
 
         get filteredCatalog() {
@@ -620,17 +660,17 @@ function stockMovementReportApp() {
             }
             this.itemPickerQuery = '';
             this.itemDropdownOpen = false;
-            this.$nextTick(() => this.$refs.filterForm.submit());
+            this.submitWithLoader('Adding Item to Report...');
         },
 
         removeProductFromSelection(id) {
             this.selectedIds = this.selectedIds.filter(x => x != id);
-            this.$nextTick(() => this.$refs.filterForm.submit());
+            this.submitWithLoader('Removing Item from Report...');
         },
 
         clearSelectedProducts() {
             this.selectedIds = [];
-            this.$nextTick(() => this.$refs.filterForm.submit());
+            this.submitWithLoader('Resetting Pinned Items...');
         },
 
         exportToExcel() {

@@ -482,6 +482,27 @@
         @yield('content')
     </main>
 
+    <!-- Global Page & Report Loading Spinner Overlay -->
+    <div id="globalPageLoader"
+         style="display: none;"
+         class="no-print fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 transition-opacity">
+        <div class="bg-white rounded-3xl px-7 py-6 shadow-2xl border border-slate-200 flex flex-col items-center text-center max-w-xs w-full space-y-3">
+            <div class="relative w-14 h-14 flex items-center justify-center">
+                <div class="absolute inset-0 rounded-full border-4 border-emerald-100"></div>
+                <div class="absolute inset-0 rounded-full border-4 border-emerald-600 border-t-transparent animate-spin"></div>
+                <i class="fa-solid fa-mortar-pestle text-emerald-600 text-lg"></i>
+            </div>
+            <div>
+                <h4 id="globalPageLoaderTitle" class="font-display font-extrabold text-sm text-slate-900">
+                    Loading Report & Data...
+                </h4>
+                <p id="globalPageLoaderSubtitle" class="text-[11px] text-slate-500 mt-0.5">
+                    Please wait while records are being processed
+                </p>
+            </div>
+        </div>
+    </div>
+
     <!-- Global Confirmation & Notification Helpers -->
     <script>
         function confirmDeleteForm(event, itemName, itemType = 'Record') {
@@ -534,7 +555,52 @@
             });
         }
 
+        function showPageLoader(title = 'Loading Report & Data...', subtitle = 'Please wait while records are being processed') {
+            const loader = document.getElementById('globalPageLoader');
+            const titleEl = document.getElementById('globalPageLoaderTitle');
+            const subEl = document.getElementById('globalPageLoaderSubtitle');
+            if (titleEl && title) titleEl.textContent = title;
+            if (subEl && subtitle) subEl.textContent = subtitle;
+            if (loader) loader.style.display = 'flex';
+        }
+
+        function hidePageLoader() {
+            const loader = document.getElementById('globalPageLoader');
+            if (loader) loader.style.display = 'none';
+        }
+
+        window.addEventListener('pageshow', () => {
+            hidePageLoader();
+        });
+
         document.addEventListener('DOMContentLoaded', () => {
+            hidePageLoader();
+
+            // Automatically show loading spinner on report filter form submissions & report/pagination navigation
+            document.querySelectorAll('form[method="GET"], form[method="get"]').forEach(form => {
+                form.addEventListener('submit', () => {
+                    showPageLoader('Applying Filters & Loading Data...', 'Calculating totals and preparing your view');
+                });
+            });
+
+            document.addEventListener('click', (e) => {
+                const link = e.target.closest('a[href]');
+                if (!link) return;
+                const href = link.getAttribute('href') || '';
+                if (
+                    link.target === '_blank' ||
+                    link.hasAttribute('download') ||
+                    href.startsWith('#') ||
+                    href.startsWith('javascript:') ||
+                    href.includes('export=csv') ||
+                    e.ctrlKey || e.metaKey || e.shiftKey
+                ) {
+                    return;
+                }
+                if (href.includes('/reports') || href.includes('page=') || link.closest('nav[role="navigation"]')) {
+                    showPageLoader('Loading Page...', 'Fetching records from database');
+                }
+            });
             @if(session('success'))
             Swal.fire({
                 icon: 'success',

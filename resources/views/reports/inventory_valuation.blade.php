@@ -49,7 +49,7 @@
     <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden p-6 space-y-4">
         <div class="flex items-center justify-between">
             <h3 class="font-display font-bold text-base text-slate-900">Active Inventory Batches Valuation Roster</h3>
-            <span class="text-xs font-mono text-slate-400">Total Batches: {{ $batches->count() }}</span>
+            <span class="text-xs font-mono text-slate-400">Total Active Batches: {{ number_format($batches->total()) }}</span>
         </div>
 
         <div class="overflow-x-auto">
@@ -96,6 +96,12 @@
                 </tbody>
             </table>
         </div>
+
+        @if($batches->hasPages())
+        <div class="pt-4 border-t border-slate-100">
+            {{ $batches->withQueryString()->links() }}
+        </div>
+        @endif
     </div>
 
 </div>

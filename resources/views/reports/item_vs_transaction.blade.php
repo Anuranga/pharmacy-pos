@@ -15,7 +15,7 @@
             'base_uom' => $p->base_uom ?? 'Unit',
             'unit_cost_price' => (float) $p->unit_cost_price,
             'unit_retail_price' => (float) $p->unit_retail_price,
-            'live_stock' => (int) $p->batches->sum('stock_quantity'),
+            'live_stock' => (int) ($p->live_stock_sum ?? 0),
         ];
     })->values();
 
@@ -244,7 +244,7 @@
     <!-- Selected Drug Profile Banner -->
     @if($selectedProduct)
     @php
-        $liveStock = (int) $selectedProduct->batches->sum('stock_quantity');
+        $liveStock = (int) ($selectedProduct->live_stock_sum ?? 0);
         $uom = $selectedProduct->base_uom ?? 'Unit';
     @endphp
     <div class="bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-950 text-white rounded-3xl p-5 shadow-lg flex flex-col lg:flex-row lg:items-center justify-between gap-4">

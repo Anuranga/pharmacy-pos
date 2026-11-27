@@ -51,32 +51,36 @@ class ReportController extends Controller
         $selectedCustomer = $rawCustomerId ? $customers->firstWhere('id', (int) $rawCustomerId) : null;
         $selectedCustomerId = $selectedCustomer?->id;
 
-        $query = Sale::with(['customer', 'cashier', 'items.product'])->latest();
+        $baseQuery = Sale::query();
 
         if ($selectedCustomerId) {
-            $query->where('customer_id', $selectedCustomerId);
+            $baseQuery->where('customer_id', $selectedCustomerId);
         }
 
         if ($request->filled('start_date')) {
-            $query->whereDate('created_at', '>=', $request->start_date);
+            $baseQuery->where('created_at', '>=', Carbon::parse($request->start_date)->startOfDay());
         }
 
         if ($request->filled('end_date')) {
-            $query->whereDate('created_at', '<=', $request->end_date);
+            $baseQuery->where('created_at', '<=', Carbon::parse($request->end_date)->endOfDay());
         }
 
         if ($request->filled('payment_type')) {
-            $query->where('payment_type', $request->payment_type);
+            $baseQuery->where('payment_type', $request->payment_type);
         }
 
-        $sales = $query->paginate(20);
+        $agg = (clone $baseQuery)
+            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(grand_total), 0) as total_sales, COALESCE(SUM(amount_paid), 0) as total_paid, COALESCE(SUM(balance_due), 0) as total_due')
+            ->first();
 
         $summary = [
-            'total_sales' => (float) (clone $query)->sum('grand_total'),
-            'total_paid' => (float) (clone $query)->sum('amount_paid'),
-            'total_due' => (float) (clone $query)->sum('balance_due'),
-            'count' => (clone $query)->count(),
+            'total_sales' => (float) ($agg->total_sales ?? 0),
+            'total_paid' => (float) ($agg->total_paid ?? 0),
+            'total_due' => (float) ($agg->total_due ?? 0),
+            'count' => (int) ($agg->total_count ?? 0),
         ];
+
+        $sales = $baseQuery->with(['customer', 'cashier'])->latest()->paginate(20);
 
         return view('reports.customer_vs_transaction', compact('sales', 'customers', 'selectedCustomerId', 'summary'));
     }
@@ -153,11 +157,13 @@ class ReportController extends Controller
     {
         $startDate = $request->get('start_date', now()->startOfMonth()->toDateString());
         $endDate = $request->get('end_date', now()->toDateString());
+        $startDateTime = Carbon::parse($startDate)->startOfDay();
+        $endDateTime = Carbon::parse($endDate)->endOfDay();
 
         $customerSales = Customer::select('customers.id', 'customers.name', 'customers.phone', 'customers.current_debt_balance')
             ->join('sales', 'customers.id', '=', 'sales.customer_id')
             ->where('sales.status', 'completed')
-            ->whereBetween(DB::raw('DATE(sales.created_at)'), [$startDate, $endDate])
+            ->whereBetween('sales.created_at', [$startDateTime, $endDateTime])
             ->groupBy('customers.id', 'customers.name', 'customers.phone', 'customers.current_debt_balance')
             ->selectRaw('COUNT(sales.id) as total_invoices')
             ->selectRaw('SUM(sales.grand_total) as total_revenue')
@@ -167,7 +173,7 @@ class ReportController extends Controller
 
         $walkinSales = Sale::whereNull('customer_id')
             ->where('status', 'completed')
-            ->whereBetween(DB::raw('DATE(created_at)'), [$startDate, $endDate])
+            ->whereBetween('created_at', [$startDateTime, $endDateTime])
             ->selectRaw('COUNT(id) as total_invoices')
             ->selectRaw('SUM(grand_total) as total_revenue')
             ->first();
@@ -233,20 +239,18 @@ class ReportController extends Controller
      */
     public function inventoryValuation(Request $request)
     {
+        $agg = ProductBatch::where('stock_quantity', '>', 0)
+            ->selectRaw('COALESCE(SUM(stock_quantity), 0) as total_units, COALESCE(SUM(stock_quantity * purchase_cost), 0) as total_cost, COALESCE(SUM(stock_quantity * selling_price), 0) as total_retail')
+            ->first();
+
+        $totalStockUnits = (int) ($agg->total_units ?? 0);
+        $totalCostValuation = round((float) ($agg->total_cost ?? 0), 2);
+        $totalRetailValuation = round((float) ($agg->total_retail ?? 0), 2);
+
         $batches = ProductBatch::with(['product.category', 'supplier'])
             ->where('stock_quantity', '>', 0)
-            ->get();
-
-        $totalCostValuation = 0.0;
-        $totalRetailValuation = 0.0;
-        $totalStockUnits = 0;
-
-        foreach ($batches as $batch) {
-            $qty = $batch->stock_quantity;
-            $totalStockUnits += $qty;
-            $totalCostValuation += round($qty * (float) $batch->purchase_cost, 2);
-            $totalRetailValuation += round($qty * (float) $batch->selling_price, 2);
-        }
+            ->orderBy('expiry_date', 'asc')
+            ->paginate(30);
 
         $projectedMargin = $totalRetailValuation - $totalCostValuation;
         $projectedMarginPercent = $totalRetailValuation > 0 ? ($projectedMargin / $totalRetailValuation) * 100 : 0;
@@ -289,10 +293,19 @@ class ReportController extends Controller
 
         $batches = $query->orderBy('expiry_date', 'asc')->paginate(25);
 
+        $countRow = ProductBatch::where('stock_quantity', '>', 0)
+            ->where('expiry_date', '<=', $nearLimit)
+            ->selectRaw("
+                COALESCE(SUM(CASE WHEN expiry_date <= ? THEN 1 ELSE 0 END), 0) as expired_count,
+                COALESCE(SUM(CASE WHEN expiry_date > ? AND expiry_date <= ? THEN 1 ELSE 0 END), 0) as critical_count,
+                COALESCE(SUM(CASE WHEN expiry_date > ? AND expiry_date <= ? THEN 1 ELSE 0 END), 0) as near_count
+            ", [$today, $today, $criticalLimit, $criticalLimit, $nearLimit])
+            ->first();
+
         $counts = [
-            'expired' => ProductBatch::where('stock_quantity', '>', 0)->where('expiry_date', '<=', $today)->count(),
-            'critical' => ProductBatch::where('stock_quantity', '>', 0)->where('expiry_date', '>', $today)->where('expiry_date', '<=', $criticalLimit)->count(),
-            'near' => ProductBatch::where('stock_quantity', '>', 0)->where('expiry_date', '>', $criticalLimit)->where('expiry_date', '<=', $nearLimit)->count(),
+            'expired' => (int) ($countRow->expired_count ?? 0),
+            'critical' => (int) ($countRow->critical_count ?? 0),
+            'near' => (int) ($countRow->near_count ?? 0),
         ];
 
         return view('reports.expiry_alerts', compact('batches', 'counts', 'filter'));
@@ -306,27 +319,29 @@ class ReportController extends Controller
     {
         $startDate = $request->get('start_date', now()->startOfMonth()->toDateString());
         $endDate = $request->get('end_date', now()->toDateString());
+        $startDateTime = Carbon::parse($startDate)->startOfDay();
+        $endDateTime = Carbon::parse($endDate)->endOfDay();
 
-        // Sales Revenue
-        $completedSales = Sale::where('status', 'completed')
-            ->whereBetween(DB::raw('DATE(created_at)'), [$startDate, $endDate])
-            ->get();
+        // Single SQL aggregate for Sales Revenue
+        $salesAgg = Sale::where('status', 'completed')
+            ->whereBetween('created_at', [$startDateTime, $endDateTime])
+            ->selectRaw('COALESCE(SUM(subtotal), 0) as gross_sales, COALESCE(SUM(discount_amount), 0) as total_discounts, COALESCE(SUM(tax_amount), 0) as total_tax, COALESCE(SUM(grand_total), 0) as net_revenue')
+            ->first();
 
-        $grossSales = (float) $completedSales->sum('subtotal');
-        $totalDiscounts = (float) $completedSales->sum('discount_amount');
-        $totalTax = (float) $completedSales->sum('tax_amount');
-        $netSalesRevenue = (float) $completedSales->sum('grand_total');
+        $grossSales = (float) ($salesAgg->gross_sales ?? 0);
+        $totalDiscounts = (float) ($salesAgg->total_discounts ?? 0);
+        $totalTax = (float) ($salesAgg->total_tax ?? 0);
+        $netSalesRevenue = (float) ($salesAgg->net_revenue ?? 0);
 
-        // Cost of Goods Sold (COGS)
-        $saleIds = $completedSales->pluck('id');
-        $saleItems = SaleItem::whereIn('sale_id', $saleIds)->get();
-
-        $totalCogs = (float) $saleItems->sum(function ($item) {
-            return $item->quantity * $item->cost_price;
-        });
+        // Single SQL aggregate for Cost of Goods Sold (COGS)
+        $totalCogs = (float) SaleItem::join('sales', 'sale_items.sale_id', '=', 'sales.id')
+            ->where('sales.status', 'completed')
+            ->whereBetween('sales.created_at', [$startDateTime, $endDateTime])
+            ->selectRaw('COALESCE(SUM(sale_items.quantity * sale_items.cost_price), 0) as total_cogs')
+            ->value('total_cogs');
 
         // Stock Write-Offs (Damage, Expiry, Breakage)
-        $writeOffs = StockAdjustment::whereBetween(DB::raw('DATE(created_at)'), [$startDate, $endDate])
+        $writeOffs = StockAdjustment::whereBetween('created_at', [$startDateTime, $endDateTime])
             ->whereIn('reason', ['Damage', 'Expiry', 'Breakage'])
             ->with('batch')
             ->get();
@@ -440,9 +455,13 @@ class ReportController extends Controller
         )));
 
         $categories = Category::orderBy('name')->get();
-        $allCatalogProducts = Product::with('category')->orderBy('brand_name')->get();
+        $allCatalogProducts = Product::select(['id', 'tenant_id', 'barcode_sku', 'brand_name', 'generic_name', 'category_id', 'base_uom'])
+            ->with('category:id,name')
+            ->orderBy('brand_name')
+            ->get();
 
-        $productQuery = Product::with(['category', 'batches']);
+        $productQuery = Product::with('category:id,name')
+            ->withSum('batches as current_live_stock_sum', 'stock_quantity');
 
         if (!empty($selectedProductIds) && !empty($selectedCategoryIds)) {
             $productQuery->where(function ($q) use ($selectedCategoryIds, $selectedProductIds) {
@@ -466,75 +485,111 @@ class ReportController extends Controller
         $startDateTime = Carbon::parse($startDate)->startOfDay();
         $endDateTime = Carbon::parse($endDate)->endOfDay();
 
-        // 1. Movements WITHIN [startDate, endDate]
-        $grnInPeriod = GrnItem::whereIn('product_id', $pIds)
-            ->whereBetween('created_at', [$startDateTime, $endDateTime])
-            ->select('product_id', DB::raw('SUM(quantity_received + free_bonus_qty) as qty'))
-            ->groupBy('product_id')
-            ->pluck('qty', 'product_id');
+        // 1. Movements WITHIN [startDate, endDate] (using withoutGlobalScopes since $pIds is already strictly tenant-scoped)
+        $grnInPeriod = $pIds->isNotEmpty()
+            ? GrnItem::withoutGlobalScopes()
+                ->whereIn('product_id', $pIds)
+                ->whereBetween('created_at', [$startDateTime, $endDateTime])
+                ->select('product_id', DB::raw('SUM(quantity_received + free_bonus_qty) as qty'))
+                ->groupBy('product_id')
+                ->pluck('qty', 'product_id')
+            : collect();
 
-        $soldInPeriod = SaleItem::whereIn('product_id', $pIds)
-            ->whereHas('sale', fn($q) => $q->where('status', 'completed')->whereBetween('created_at', [$startDateTime, $endDateTime]))
-            ->select('product_id', DB::raw('SUM(quantity) as qty'))
-            ->groupBy('product_id')
-            ->pluck('qty', 'product_id');
+        $soldInPeriod = $pIds->isNotEmpty()
+            ? SaleItem::withoutGlobalScopes()
+                ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
+                ->whereIn('sale_items.product_id', $pIds)
+                ->where('sales.status', 'completed')
+                ->whereBetween('sales.created_at', [$startDateTime, $endDateTime])
+                ->select('sale_items.product_id', DB::raw('SUM(sale_items.quantity) as qty'))
+                ->groupBy('sale_items.product_id')
+                ->pluck('qty', 'product_id')
+            : collect();
 
-        $custRetInPeriod = SaleReturnItem::whereIn('product_id', $pIds)
-            ->where('restock_status', 'restocked')
-            ->whereBetween('created_at', [$startDateTime, $endDateTime])
-            ->select('product_id', DB::raw('SUM(quantity_returned) as qty'))
-            ->groupBy('product_id')
-            ->pluck('qty', 'product_id');
+        $custRetInPeriod = $pIds->isNotEmpty()
+            ? SaleReturnItem::withoutGlobalScopes()
+                ->whereIn('product_id', $pIds)
+                ->where('restock_status', 'restocked')
+                ->whereBetween('created_at', [$startDateTime, $endDateTime])
+                ->select('product_id', DB::raw('SUM(quantity_returned) as qty'))
+                ->groupBy('product_id')
+                ->pluck('qty', 'product_id')
+            : collect();
 
-        $suppRetInPeriod = PurchaseReturnItem::whereIn('product_id', $pIds)
-            ->whereBetween('created_at', [$startDateTime, $endDateTime])
-            ->select('product_id', DB::raw('SUM(quantity_returned) as qty'))
-            ->groupBy('product_id')
-            ->pluck('qty', 'product_id');
+        $suppRetInPeriod = $pIds->isNotEmpty()
+            ? PurchaseReturnItem::withoutGlobalScopes()
+                ->whereIn('product_id', $pIds)
+                ->whereBetween('created_at', [$startDateTime, $endDateTime])
+                ->select('product_id', DB::raw('SUM(quantity_returned) as qty'))
+                ->groupBy('product_id')
+                ->pluck('qty', 'product_id')
+            : collect();
 
-        $adjInPeriod = StockAdjustment::whereIn('product_id', $pIds)
-            ->whereBetween('created_at', [$startDateTime, $endDateTime])
-            ->select('product_id', DB::raw('SUM(new_quantity - previous_quantity) as delta'))
-            ->groupBy('product_id')
-            ->pluck('delta', 'product_id');
+        $adjInPeriod = $pIds->isNotEmpty()
+            ? StockAdjustment::withoutGlobalScopes()
+                ->whereIn('product_id', $pIds)
+                ->whereBetween('created_at', [$startDateTime, $endDateTime])
+                ->select('product_id', DB::raw('SUM(new_quantity - previous_quantity) as delta'))
+                ->groupBy('product_id')
+                ->pluck('delta', 'product_id')
+            : collect();
 
-        // 2. Movements AFTER endDate (to reconstruct exact stock on endDate)
-        $grnAfter = GrnItem::whereIn('product_id', $pIds)
-            ->where('created_at', '>', $endDateTime)
-            ->select('product_id', DB::raw('SUM(quantity_received + free_bonus_qty) as qty'))
-            ->groupBy('product_id')
-            ->pluck('qty', 'product_id');
+        // 2. Movements AFTER endDate (only needed when endDate is strictly before today!)
+        $hasMovementsAfterEndDate = ($pIds->isNotEmpty() && $endDate < now()->toDateString());
 
-        $soldAfter = SaleItem::whereIn('product_id', $pIds)
-            ->whereHas('sale', fn($q) => $q->where('status', 'completed')->where('created_at', '>', $endDateTime))
-            ->select('product_id', DB::raw('SUM(quantity) as qty'))
-            ->groupBy('product_id')
-            ->pluck('qty', 'product_id');
+        $grnAfter = $hasMovementsAfterEndDate
+            ? GrnItem::withoutGlobalScopes()
+                ->whereIn('product_id', $pIds)
+                ->where('created_at', '>', $endDateTime)
+                ->select('product_id', DB::raw('SUM(quantity_received + free_bonus_qty) as qty'))
+                ->groupBy('product_id')
+                ->pluck('qty', 'product_id')
+            : collect();
 
-        $custRetAfter = SaleReturnItem::whereIn('product_id', $pIds)
-            ->where('restock_status', 'restocked')
-            ->where('created_at', '>', $endDateTime)
-            ->select('product_id', DB::raw('SUM(quantity_returned) as qty'))
-            ->groupBy('product_id')
-            ->pluck('qty', 'product_id');
+        $soldAfter = $hasMovementsAfterEndDate
+            ? SaleItem::withoutGlobalScopes()
+                ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
+                ->whereIn('sale_items.product_id', $pIds)
+                ->where('sales.status', 'completed')
+                ->where('sales.created_at', '>', $endDateTime)
+                ->select('sale_items.product_id', DB::raw('SUM(sale_items.quantity) as qty'))
+                ->groupBy('sale_items.product_id')
+                ->pluck('qty', 'product_id')
+            : collect();
 
-        $suppRetAfter = PurchaseReturnItem::whereIn('product_id', $pIds)
-            ->where('created_at', '>', $endDateTime)
-            ->select('product_id', DB::raw('SUM(quantity_returned) as qty'))
-            ->groupBy('product_id')
-            ->pluck('qty', 'product_id');
+        $custRetAfter = $hasMovementsAfterEndDate
+            ? SaleReturnItem::withoutGlobalScopes()
+                ->whereIn('product_id', $pIds)
+                ->where('restock_status', 'restocked')
+                ->where('created_at', '>', $endDateTime)
+                ->select('product_id', DB::raw('SUM(quantity_returned) as qty'))
+                ->groupBy('product_id')
+                ->pluck('qty', 'product_id')
+            : collect();
 
-        $adjAfter = StockAdjustment::whereIn('product_id', $pIds)
-            ->where('created_at', '>', $endDateTime)
-            ->select('product_id', DB::raw('SUM(new_quantity - previous_quantity) as delta'))
-            ->groupBy('product_id')
-            ->pluck('delta', 'product_id');
+        $suppRetAfter = $hasMovementsAfterEndDate
+            ? PurchaseReturnItem::withoutGlobalScopes()
+                ->whereIn('product_id', $pIds)
+                ->where('created_at', '>', $endDateTime)
+                ->select('product_id', DB::raw('SUM(quantity_returned) as qty'))
+                ->groupBy('product_id')
+                ->pluck('qty', 'product_id')
+            : collect();
+
+        $adjAfter = $hasMovementsAfterEndDate
+            ? StockAdjustment::withoutGlobalScopes()
+                ->whereIn('product_id', $pIds)
+                ->where('created_at', '>', $endDateTime)
+                ->select('product_id', DB::raw('SUM(new_quantity - previous_quantity) as delta'))
+                ->groupBy('product_id')
+                ->pluck('delta', 'product_id')
+            : collect();
 
         $reportRows = $products->map(function (Product $p) use (
             $grnInPeriod, $soldInPeriod, $custRetInPeriod, $suppRetInPeriod, $adjInPeriod,
             $grnAfter, $soldAfter, $custRetAfter, $suppRetAfter, $adjAfter
         ) {
-            $currentLiveStock = (int) $p->batches->sum('stock_quantity');
+            $currentLiveStock = (int) ($p->current_live_stock_sum ?? 0);
 
             $afterNetDelta = (int) ($grnAfter[$p->id] ?? 0)
                 - (int) ($soldAfter[$p->id] ?? 0)
@@ -649,8 +704,30 @@ class ReportController extends Controller
             'total_end_value' => (float) $reportRows->sum('end_value_cost'),
         ];
 
+        // Paginate report rows for fast DOM rendering while keeping full $reportRows for summary & Excel export
+        $perPageInput = $request->get('per_page', 50);
+        $perPage = ($perPageInput === 'all')
+            ? max(1, $reportRows->count())
+            : max(10, min(500, (int) $perPageInput ?: 50));
+
+        $currentPage = \Illuminate\Pagination\Paginator::resolveCurrentPage('page');
+        $currentPageItems = $reportRows->slice(($currentPage - 1) * $perPage, $perPage)->values();
+
+        $paginatedRows = new \Illuminate\Pagination\LengthAwarePaginator(
+            $currentPageItems,
+            $reportRows->count(),
+            $perPage,
+            $currentPage,
+            [
+                'path' => $request->url(),
+                'query' => $request->query(),
+            ]
+        );
+
         return view('reports.item_stock_movement', compact(
             'reportRows',
+            'paginatedRows',
+            'perPageInput',
             'summary',
             'categories',
             'allCatalogProducts',
@@ -671,7 +748,10 @@ class ReportController extends Controller
      */
     public function itemVsTransaction(Request $request)
     {
-        $products = Product::with(['category', 'batches'])->orderBy('brand_name')->get();
+        $products = Product::with('category:id,name')
+            ->withSum('batches as live_stock_sum', 'stock_quantity')
+            ->orderBy('brand_name')
+            ->get();
 
         // Default to the most recently sold product if product_id parameter wasn't explicitly passed
         if ($request->has('product_id')) {
@@ -718,54 +798,53 @@ class ReportController extends Controller
 
         $grnScope = $request->get('grn_scope', 'auto'); // 'auto', 'period', 'all'
 
-        // 1. Query Sold Line Items (POS Sales)
-        $saleItemsQuery = SaleItem::with([
+        // 1. Query Sold Line Items (POS Sales) - Fast SQL Aggregate + Paginated Eager Load
+        $saleItemsBaseQuery = SaleItem::join('sales', 'sale_items.sale_id', '=', 'sales.id')
+            ->where('sales.status', 'completed');
+
+        if ($startDate !== '') {
+            $saleItemsBaseQuery->where('sales.created_at', '>=', Carbon::parse($startDate)->startOfDay());
+        }
+        if ($endDate !== '') {
+            $saleItemsBaseQuery->where('sales.created_at', '<=', Carbon::parse($endDate)->endOfDay());
+        }
+        if ($selectedProductId) {
+            $saleItemsBaseQuery->where('sale_items.product_id', $selectedProductId);
+        }
+
+        $salesAgg = (clone $saleItemsBaseQuery)
+            ->selectRaw('
+                COUNT(*) as lines_count,
+                COUNT(DISTINCT sale_items.sale_id) as invoices_count,
+                COALESCE(SUM(sale_items.quantity), 0) as total_qty_sold,
+                COALESCE(SUM(sale_items.subtotal), 0) as total_sold_amount,
+                COALESCE(SUM(sale_items.quantity * sale_items.cost_price), 0) as total_cogs
+            ')
+            ->first();
+
+        $salesSummary = [
+            'total_qty_sold' => (int) ($salesAgg->total_qty_sold ?? 0),
+            'total_sold_amount' => (float) ($salesAgg->total_sold_amount ?? 0),
+            'total_cogs' => (float) ($salesAgg->total_cogs ?? 0),
+            'invoices_count' => (int) ($salesAgg->invoices_count ?? 0),
+            'lines_count' => (int) ($salesAgg->lines_count ?? 0),
+        ];
+        $salesSummary['gross_profit'] = $salesSummary['total_sold_amount'] - $salesSummary['total_cogs'];
+
+        $saleItems = (clone $saleItemsBaseQuery)
+            ->with([
                 'sale.customer',
                 'sale.cashier',
                 'sale.items.product',
                 'product',
                 'batch',
             ])
-            ->whereHas('sale', function ($q) use ($startDate, $endDate) {
-                $q->where('status', 'completed');
-                if ($startDate !== '') {
-                    $q->whereDate('created_at', '>=', $startDate);
-                }
-                if ($endDate !== '') {
-                    $q->whereDate('created_at', '<=', $endDate);
-                }
-            })
-            ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
             ->orderBy('sales.created_at', 'desc')
-            ->select('sale_items.*');
+            ->select('sale_items.*')
+            ->paginate(20, ['*'], 'sales_page');
 
-        if ($selectedProductId) {
-            $saleItemsQuery->where('sale_items.product_id', $selectedProductId);
-        }
-
-        $allMatchingSaleItems = (clone $saleItemsQuery)->get();
-        $saleItems = $saleItemsQuery->paginate(20, ['*'], 'sales_page');
-
-        $salesSummary = [
-            'total_qty_sold' => (int) $allMatchingSaleItems->sum('quantity'),
-            'total_sold_amount' => (float) $allMatchingSaleItems->sum('subtotal'),
-            'total_cogs' => (float) $allMatchingSaleItems->sum(fn($i) => $i->quantity * (float) $i->cost_price),
-            'invoices_count' => $allMatchingSaleItems->pluck('sale_id')->unique()->count(),
-            'lines_count' => $allMatchingSaleItems->count(),
-        ];
-        $salesSummary['gross_profit'] = $salesSummary['total_sold_amount'] - $salesSummary['total_cogs'];
-
-        // 2. Query GRN Consignment Line Items (How item was received)
-        $baseGrnQuery = GrnItem::with([
-                'grn.supplier',
-                'grn.receiver',
-                'grn.items.product',
-                'product',
-            ])
-            ->join('grns', 'grn_items.grn_id', '=', 'grns.id')
-            ->orderBy('grns.invoice_date', 'desc')
-            ->orderBy('grn_items.id', 'desc')
-            ->select('grn_items.*');
+        // 2. Query GRN Consignment Line Items (How item was received) - Fast SQL Aggregate + Paginated Eager Load
+        $baseGrnQuery = GrnItem::join('grns', 'grn_items.grn_id', '=', 'grns.id');
 
         if ($selectedProductId) {
             $baseGrnQuery->where('grn_items.product_id', $selectedProductId);
@@ -773,15 +852,17 @@ class ReportController extends Controller
 
         $periodGrnQuery = clone $baseGrnQuery;
         if ($startDate !== '') {
-            $periodGrnQuery->where(function ($q) use ($startDate) {
-                $q->whereDate('grns.invoice_date', '>=', $startDate)
-                  ->orWhereDate('grn_items.created_at', '>=', $startDate);
+            $startDt = Carbon::parse($startDate)->startOfDay();
+            $periodGrnQuery->where(function ($q) use ($startDate, $startDt) {
+                $q->where('grns.invoice_date', '>=', $startDate)
+                  ->orWhere('grn_items.created_at', '>=', $startDt);
             });
         }
         if ($endDate !== '') {
-            $periodGrnQuery->where(function ($q) use ($endDate) {
-                $q->whereDate('grns.invoice_date', '<=', $endDate)
-                  ->orWhereDate('grn_items.created_at', '<=', $endDate);
+            $endDt = Carbon::parse($endDate)->endOfDay();
+            $periodGrnQuery->where(function ($q) use ($endDate, $endDt) {
+                $q->where('grns.invoice_date', '<=', $endDate)
+                  ->orWhere('grn_items.created_at', '<=', $endDt);
             });
         }
 
@@ -793,8 +874,6 @@ class ReportController extends Controller
         } elseif ($grnScope === 'period') {
             $activeGrnQuery = $periodGrnQuery;
         } else {
-            // 'auto': if GRNs exist in the selected period, show period GRNs;
-            // if 0 GRNs in that narrow period (e.g., Yesterday) and an item is selected, fallback to showing all historical GRNs for that item
             if ($periodGrnCount > 0 || !$selectedProductId) {
                 $activeGrnQuery = $periodGrnQuery;
             } else {
@@ -803,17 +882,35 @@ class ReportController extends Controller
             }
         }
 
-        $allMatchingGrnItems = (clone $activeGrnQuery)->get();
-        $grnItems = $activeGrnQuery->paginate(20, ['*'], 'grn_page');
+        $grnAgg = (clone $activeGrnQuery)
+            ->selectRaw('
+                COUNT(DISTINCT grn_items.grn_id) as grns_count,
+                COALESCE(SUM(grn_items.quantity_received), 0) as total_qty_received,
+                COALESCE(SUM(grn_items.free_bonus_qty), 0) as total_bonus_received,
+                COALESCE(SUM(grn_items.subtotal), 0) as total_grn_amount
+            ')
+            ->first();
 
         $grnSummary = [
-            'total_qty_received' => (int) $allMatchingGrnItems->sum('quantity_received'),
-            'total_bonus_received' => (int) $allMatchingGrnItems->sum('free_bonus_qty'),
-            'total_units_added' => (int) $allMatchingGrnItems->sum(fn($g) => $g->quantity_received + $g->free_bonus_qty),
-            'total_grn_amount' => (float) $allMatchingGrnItems->sum('subtotal'),
-            'grns_count' => $allMatchingGrnItems->pluck('grn_id')->unique()->count(),
+            'total_qty_received' => (int) ($grnAgg->total_qty_received ?? 0),
+            'total_bonus_received' => (int) ($grnAgg->total_bonus_received ?? 0),
+            'total_units_added' => (int) (($grnAgg->total_qty_received ?? 0) + ($grnAgg->total_bonus_received ?? 0)),
+            'total_grn_amount' => (float) ($grnAgg->total_grn_amount ?? 0),
+            'grns_count' => (int) ($grnAgg->grns_count ?? 0),
             'period_grn_count' => $periodGrnCount,
         ];
+
+        $grnItems = (clone $activeGrnQuery)
+            ->with([
+                'grn.supplier',
+                'grn.receiver',
+                'grn.items.product',
+                'product',
+            ])
+            ->orderBy('grns.invoice_date', 'desc')
+            ->orderBy('grn_items.id', 'desc')
+            ->select('grn_items.*')
+            ->paginate(20, ['*'], 'grn_page');
 
         return view('reports.item_vs_transaction', compact(
             'products',
