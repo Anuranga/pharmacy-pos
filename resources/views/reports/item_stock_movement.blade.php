@@ -13,11 +13,19 @@
 
 @section('content')
 @php
+    $selectedCategoryIds = $selectedCategoryIds ?? ($categoryId ? [(int) $categoryId] : []);
+    $categoriesJson = $categories->map(fn($c) => [
+        'id' => (int) $c->id,
+        'name' => $c->name,
+        'code' => $c->code ?? '',
+    ])->values();
+
     $catalogJson = $allCatalogProducts->map(fn($p) => [
         'id' => $p->id,
         'barcode_sku' => $p->barcode_sku,
         'brand_name' => $p->brand_name,
         'generic_name' => $p->generic_name ?? '',
+        'category_id' => $p->category_id,
         'category_name' => $p->category?->name ?? 'General',
         'base_uom' => $p->base_uom ?? 'Unit',
     ])->values();
@@ -94,19 +102,88 @@
                            class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-mono text-xs font-semibold focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none">
                 </div>
 
-                <!-- Therapeutic Category Filter -->
-                <div class="lg:col-span-3">
+                <!-- Multi-Select Therapeutic Categories Filter -->
+                <div class="lg:col-span-3 relative" @click.outside="categoryDropdownOpen = false">
                     <label class="block font-bold text-slate-700 uppercase tracking-wider mb-1 text-[11px]">
-                        Item Category
+                        Item Categories (Multi-Select)
                     </label>
-                    <select name="category_id" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-semibold focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none">
-                        <option value="">-- All Categories --</option>
-                        @foreach($categories as $cat)
-                        <option value="{{ $cat->id }}" {{ $categoryId == $cat->id ? 'selected' : '' }}>
-                            {{ $cat->name }}
-                        </option>
-                        @endforeach
-                    </select>
+
+                    <!-- Hidden inputs for selected category IDs -->
+                    <template x-for="cid in selectedCategoryIds" :key="'cat-input-' + cid">
+                        <input type="hidden" name="category_ids[]" :value="cid">
+                    </template>
+
+                    <button type="button"
+                            @click="categoryDropdownOpen = !categoryDropdownOpen"
+                            class="w-full px-3 py-2 bg-slate-50 hover:bg-white border border-slate-300 rounded-xl font-semibold text-left flex items-center justify-between gap-2 focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer">
+                        <span class="truncate text-xs"
+                              :class="selectedCategoryIds.length > 0 ? 'text-emerald-800 font-bold' : 'text-slate-700'"
+                              x-text="categoryButtonLabel"></span>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <template x-if="selectedCategoryIds.length > 0">
+                                <span class="px-1.5 py-0.2 rounded-full bg-emerald-600 text-white text-[10px] font-mono font-bold"
+                                      x-text="selectedCategoryIds.length"></span>
+                            </template>
+                            <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 transition-transform"
+                               :class="{ 'rotate-180': categoryDropdownOpen }"></i>
+                        </div>
+                    </button>
+
+                    <!-- Multi-Select Categories Dropdown Panel -->
+                    <div x-show="categoryDropdownOpen" x-cloak
+                         class="absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-2xl shadow-2xl z-50 overflow-hidden">
+                        <div class="p-2.5 bg-slate-50 border-b border-slate-200 space-y-2">
+                            <div class="relative">
+                                <i class="fa-solid fa-magnifying-glass text-slate-400 text-[11px] absolute left-2.5 top-2"></i>
+                                <input type="text"
+                                       x-model="categorySearchQuery"
+                                       placeholder="Search categories..."
+                                       class="w-full pl-7 pr-2.5 py-1 bg-white border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500">
+                            </div>
+                            <div class="flex items-center justify-between text-[11px] px-0.5">
+                                <button type="button"
+                                        @click="selectAllCategories()"
+                                        class="font-bold text-emerald-700 hover:underline cursor-pointer">
+                                    Select All (<span x-text="categoriesList.length"></span>)
+                                </button>
+                                <button type="button"
+                                        @click="clearCategories()"
+                                        class="font-semibold text-rose-600 hover:underline cursor-pointer">
+                                    Clear Selection
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="max-h-56 overflow-y-auto divide-y divide-slate-100 p-1">
+                            <template x-for="cat in filteredCategories" :key="cat.id">
+                                <label class="flex items-center justify-between px-2.5 py-2 rounded-xl hover:bg-emerald-50/70 cursor-pointer transition-colors"
+                                       :class="selectedCategoryIds.includes(cat.id) ? 'bg-emerald-50/50 font-bold text-emerald-900' : 'text-slate-700'">
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        <input type="checkbox"
+                                               :checked="selectedCategoryIds.includes(cat.id)"
+                                               @change="toggleCategory(cat.id)"
+                                               class="w-4 h-4 rounded text-emerald-600 border-slate-300 focus:ring-emerald-500 cursor-pointer">
+                                        <span class="truncate text-xs" x-text="cat.name"></span>
+                                    </div>
+                                    <span x-show="cat.code" class="text-[10px] font-mono text-slate-400 ml-2 shrink-0" x-text="cat.code"></span>
+                                </label>
+                            </template>
+
+                            <template x-if="filteredCategories.length === 0">
+                                <div class="py-4 text-center text-xs text-slate-400">
+                                    No matching category found.
+                                </div>
+                            </template>
+                        </div>
+
+                        <div class="p-2 bg-slate-50 border-t border-slate-200 flex justify-end">
+                            <button type="button"
+                                    @click="categoryDropdownOpen = false; $refs.filterForm.submit()"
+                                    class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-2xs cursor-pointer">
+                                Apply Categories
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Add Specific Item to Report Row Picker -->
@@ -156,6 +233,26 @@
                 </div>
             </div>
 
+            <!-- Selected Categories Pill Bar -->
+            <template x-if="selectedCategoryIds.length > 0">
+                <div class="pt-2 border-t border-slate-100 flex items-center flex-wrap gap-2">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-sky-700 flex items-center gap-1">
+                        <i class="fa-solid fa-tags"></i> Selected Categories (<span x-text="selectedCategoryIds.length"></span>):
+                    </span>
+                    <template x-for="cid in selectedCategoryIds" :key="'cat-pill-' + cid">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-50 border border-sky-200 text-sky-900 text-xs font-semibold">
+                            <span x-text="getCategoryName(cid)"></span>
+                            <button type="button" @click="removeCategoryFromSelection(cid)" class="text-sky-600 hover:text-rose-600 font-bold cursor-pointer">&times;</button>
+                        </span>
+                    </template>
+                    <button type="button"
+                            @click="clearCategoriesAndSubmit()"
+                            class="text-[11px] font-semibold text-rose-600 hover:underline ml-2 cursor-pointer">
+                        Clear All Categories
+                    </button>
+                </div>
+            </template>
+
             <!-- Selected / Added Items Pill Bar -->
             <template x-if="selectedIds.length > 0">
                 <div class="pt-2 border-t border-slate-100 flex items-center flex-wrap gap-2">
@@ -203,7 +300,14 @@
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Audit Period</div>
                 <div class="text-sm font-black font-mono text-slate-900">{{ $startShort }} &rarr; {{ $endShort }}</div>
                 <div class="text-[11px] text-slate-500 mt-0.5">
-                    Category: <strong>{{ $categoryId ? ($categories->firstWhere('id', $categoryId)?->name ?? 'Selected') : 'All Categories' }}</strong>
+                    Categories:
+                    <strong>
+                        @if(!empty($selectedCategoryIds))
+                            {{ $categories->whereIn('id', $selectedCategoryIds)->pluck('name')->implode(', ') }}
+                        @else
+                            All Categories
+                        @endif
+                    </strong>
                     · Items: <strong>{{ $summary['items_count'] }}</strong>
                 </div>
             </div>
@@ -429,6 +533,10 @@
 function stockMovementReportApp() {
     return {
         catalog: @json($catalogJson),
+        categoriesList: @json($categoriesJson),
+        selectedCategoryIds: @json(array_values(array_map('intval', $selectedCategoryIds))),
+        categoryDropdownOpen: false,
+        categorySearchQuery: '',
         selectedIds: @json(array_values(array_map('intval', $selectedProductIds))),
         reportData: @json($reportRows->values()),
         startDate: '{{ $startShort }}',
@@ -436,6 +544,59 @@ function stockMovementReportApp() {
         itemPickerQuery: '',
         itemDropdownOpen: false,
         exportingPdf: false,
+
+        get filteredCategories() {
+            const q = this.categorySearchQuery.trim().toLowerCase();
+            if (!q) return this.categoriesList;
+            return this.categoriesList.filter(c =>
+                (c.name && c.name.toLowerCase().includes(q)) ||
+                (c.code && c.code.toLowerCase().includes(q))
+            );
+        },
+
+        get categoryButtonLabel() {
+            if (this.selectedCategoryIds.length === 0) {
+                return '-- All Categories --';
+            }
+            if (this.selectedCategoryIds.length === 1) {
+                return this.getCategoryName(this.selectedCategoryIds[0]);
+            }
+            const names = this.selectedCategoryIds.map(id => this.getCategoryName(id));
+            return `${this.selectedCategoryIds.length} Categories (${names.slice(0, 2).join(', ')}${names.length > 2 ? '...' : ''})`;
+        },
+
+        getCategoryName(id) {
+            const c = this.categoriesList.find(x => x.id == id);
+            return c ? c.name : ('Category #' + id);
+        },
+
+        toggleCategory(id) {
+            const numId = parseInt(id);
+            if (this.selectedCategoryIds.includes(numId)) {
+                this.selectedCategoryIds = this.selectedCategoryIds.filter(x => x !== numId);
+            } else {
+                this.selectedCategoryIds.push(numId);
+            }
+        },
+
+        selectAllCategories() {
+            this.selectedCategoryIds = this.categoriesList.map(c => c.id);
+        },
+
+        clearCategories() {
+            this.selectedCategoryIds = [];
+        },
+
+        removeCategoryFromSelection(id) {
+            const numId = parseInt(id);
+            this.selectedCategoryIds = this.selectedCategoryIds.filter(x => x !== numId);
+            this.$nextTick(() => this.$refs.filterForm.submit());
+        },
+
+        clearCategoriesAndSubmit() {
+            this.selectedCategoryIds = [];
+            this.$nextTick(() => this.$refs.filterForm.submit());
+        },
 
         get filteredCatalog() {
             const q = this.itemPickerQuery.trim().toLowerCase();

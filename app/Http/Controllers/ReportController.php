@@ -423,20 +423,37 @@ class ReportController extends Controller
             [$startDate, $endDate] = [$endDate, $startDate];
         }
 
-        $categoryId = $request->get('category_id');
+        $rawCategoryIds = array_merge(
+            (array) $request->get('category_ids', []),
+            $request->filled('category_id') ? [$request->get('category_id')] : []
+        );
+        $selectedCategoryIds = array_values(array_unique(array_map(
+            'intval',
+            array_filter($rawCategoryIds, fn($v) => is_numeric($v) && (int) $v > 0)
+        )));
+        $categoryId = $selectedCategoryIds[0] ?? null;
+
         $search = trim($request->get('q', ''));
-        $selectedProductIds = array_filter((array) $request->get('product_ids', []), fn($v) => is_numeric($v));
+        $selectedProductIds = array_values(array_unique(array_map(
+            'intval',
+            array_filter((array) $request->get('product_ids', []), fn($v) => is_numeric($v) && (int) $v > 0)
+        )));
 
         $categories = Category::orderBy('name')->get();
         $allCatalogProducts = Product::with('category')->orderBy('brand_name')->get();
 
         $productQuery = Product::with(['category', 'batches']);
 
-        if (!empty($selectedProductIds)) {
+        if (!empty($selectedProductIds) && !empty($selectedCategoryIds)) {
+            $productQuery->where(function ($q) use ($selectedCategoryIds, $selectedProductIds) {
+                $q->whereIn('category_id', $selectedCategoryIds)
+                  ->orWhereIn('id', $selectedProductIds);
+            });
+        } elseif (!empty($selectedProductIds)) {
             $productQuery->whereIn('id', $selectedProductIds);
         } else {
-            if (!empty($categoryId)) {
-                $productQuery->where('category_id', $categoryId);
+            if (!empty($selectedCategoryIds)) {
+                $productQuery->whereIn('category_id', $selectedCategoryIds);
             }
             if (!empty($search)) {
                 $productQuery->search($search);
@@ -640,6 +657,7 @@ class ReportController extends Controller
             'startDate',
             'endDate',
             'categoryId',
+            'selectedCategoryIds',
             'search',
             'selectedProductIds'
         ));
