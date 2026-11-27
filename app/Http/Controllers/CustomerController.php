@@ -139,9 +139,15 @@ class CustomerController extends Controller
      */
     public function update(Request $request, Customer $customer)
     {
+        $tenantId = Auth::user()?->tenant_id;
         $validated = $request->validate([
             'name' => 'required|string|max:150',
-            'phone' => 'required|string|max:20|unique:customers,phone,' . $customer->id,
+            'phone' => [
+                'required',
+                'string',
+                'max:20',
+                \Illuminate\Validation\Rule::unique('customers', 'phone')->ignore($customer->id)->where(fn($q) => $q->where('tenant_id', $tenantId)),
+            ],
             'nic_number' => 'nullable|string|max:30',
             'credit_limit' => 'required|numeric|min:0',
             'address' => 'nullable|string',

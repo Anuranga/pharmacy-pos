@@ -109,10 +109,17 @@
 
     <button onclick="window.print()" class="no-print print-btn">🖨️ Print Receipt (ESC/POS)</button>
 
+    @php
+        $receiptTenant = $sale->tenant ?? $sale->cashier?->tenant ?? auth()->user()?->tenant;
+        $shopName = $receiptTenant?->name ?? 'PHARMACARE PHARMACY';
+        $shopAddress = $receiptTenant?->address ?: 'Main Healthcare Boulevard';
+        $shopPhone = $receiptTenant?->phone ?: '+94 11 234 5678';
+        $shopCode = $receiptTenant?->code ?: 'PH-2026';
+    @endphp
     <div class="header text-center">
-        <h1>PHARMACARE PHARMACY</h1>
-        <p>No. 45, Main Healthcare Boulevard</p>
-        <p>Tel: +94 11 234 5678 | Reg: PH-2024-9981</p>
+        <h1>{{ strtoupper($shopName) }}</h1>
+        <p>{{ $shopAddress }}</p>
+        <p>Tel: {{ $shopPhone }} | Reg: {{ $shopCode }}</p>
         <p class="font-bold" style="margin-top: 4px;">*** TAX / CASH INVOICE ***</p>
     </div>
 
@@ -215,7 +222,7 @@
     @endif
 
     <div class="footer">
-        <p>Thank you for choosing PharmaCare!</p>
+        <p>Thank you for choosing {{ $shopName }}!</p>
         <p>Medicines once sold will not be accepted without valid receipt.</p>
         <p>Keep out of reach of children. Store below 25°C.</p>
         <p>Powered by PharmaCare POS Pro</p>

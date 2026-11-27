@@ -115,12 +115,16 @@ class SupplierController extends Controller
      */
     public function pay(Request $request, Supplier $supplier)
     {
+        $tenantId = Auth::user()?->tenant_id;
         $validated = $request->validate([
             'amount_paid' => 'required|numeric|min:0.01',
             'payment_method' => 'required|in:Cash,Cheque,Bank Transfer',
             'reference_number' => 'nullable|string|max:100',
             'payment_date' => 'required|date',
-            'grn_id' => 'nullable|exists:grns,id',
+            'grn_id' => [
+                'nullable',
+                \Illuminate\Validation\Rule::exists('grns', 'id')->where(fn($q) => $q->where('tenant_id', $tenantId)),
+            ],
             'notes' => 'nullable|string',
         ]);
 

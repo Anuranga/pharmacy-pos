@@ -190,8 +190,12 @@ class ReturnController extends Controller
      */
     public function storeCustomerReturn(Request $request)
     {
+        $tenantId = Auth::user()?->tenant_id;
         $validated = $request->validate([
-            'sale_id' => 'required|exists:sales,id',
+            'sale_id' => [
+                'required',
+                \Illuminate\Validation\Rule::exists('sales', 'id')->where(fn($q) => $q->where('tenant_id', $tenantId)),
+            ],
             'refund_method' => 'required|in:cash,credit_reduction,exchange',
             'reason' => 'required|string|max:100',
             'notes' => 'nullable|string',
@@ -422,16 +426,29 @@ class ReturnController extends Controller
      */
     public function storeSupplierReturn(Request $request)
     {
+        $tenantId = Auth::user()?->tenant_id;
         $validated = $request->validate([
-            'grn_id' => 'nullable|exists:grns,id',
-            'supplier_id' => 'required|exists:suppliers,id',
+            'grn_id' => [
+                'nullable',
+                \Illuminate\Validation\Rule::exists('grns', 'id')->where(fn($q) => $q->where('tenant_id', $tenantId)),
+            ],
+            'supplier_id' => [
+                'required',
+                \Illuminate\Validation\Rule::exists('suppliers', 'id')->where(fn($q) => $q->where('tenant_id', $tenantId)),
+            ],
             'settlement_method' => 'required|in:payable_deduction,cash_refund,replacement',
             'reason' => 'required|string|max:100',
             'notes' => 'nullable|string',
             'items' => 'required|array|min:1',
             'items.*.grn_item_id' => 'nullable|exists:grn_items,id',
-            'items.*.product_id' => 'required|exists:products,id',
-            'items.*.batch_id' => 'nullable|exists:product_batches,id',
+            'items.*.product_id' => [
+                'required',
+                \Illuminate\Validation\Rule::exists('products', 'id')->where(fn($q) => $q->where('tenant_id', $tenantId)),
+            ],
+            'items.*.batch_id' => [
+                'nullable',
+                \Illuminate\Validation\Rule::exists('product_batches', 'id')->where(fn($q) => $q->where('tenant_id', $tenantId)),
+            ],
             'items.*.batch_number' => 'required|string|max:80',
             'items.*.return_uom' => 'required|in:unit,pack',
             'items.*.units_per_pack' => 'nullable|integer|min:1',

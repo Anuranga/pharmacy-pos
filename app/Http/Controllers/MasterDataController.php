@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductBatch;
 use App\Models\StockAdjustment;
+use App\Models\TenantRolePermission;
 use App\Services\StockAdjustmentService;
 use Exception;
 use Illuminate\Http\Request;
@@ -46,10 +47,11 @@ class MasterDataController extends Controller
 
         $products = $query->paginate(20);
         $categories = Category::all();
+        $uoms = TenantRolePermission::getMasterUomsForTenant(Auth::user()?->tenant_id);
         $totalProducts = Product::count();
         $totalBatches = ProductBatch::count();
 
-        return view('master.index', compact('products', 'categories', 'totalProducts', 'totalBatches'));
+        return view('master.index', compact('products', 'categories', 'uoms', 'totalProducts', 'totalBatches'));
     }
 
     /**
@@ -58,7 +60,8 @@ class MasterDataController extends Controller
     public function createProduct()
     {
         $categories = Category::all();
-        return view('master.product_create', compact('categories'));
+        $uoms = TenantRolePermission::getMasterUomsForTenant(Auth::user()?->tenant_id);
+        return view('master.product_create', compact('categories', 'uoms'));
     }
 
     /**
@@ -78,7 +81,10 @@ class MasterDataController extends Controller
             'generic_name' => 'nullable|string|max:150',
             'dosage_strength' => 'nullable|string|max:50',
             'item_type' => 'required|string|max:50',
-            'category_id' => 'nullable|exists:categories,id',
+            'category_id' => [
+                'nullable',
+                \Illuminate\Validation\Rule::exists('categories', 'id')->where(fn($q) => $q->where('tenant_id', $tenantId)),
+            ],
             'base_uom' => 'required|string|max:30',
             'units_per_pack' => 'nullable|integer|min:1',
             'reorder_min' => 'nullable|integer|min:0',
@@ -94,6 +100,9 @@ class MasterDataController extends Controller
         $validated['reorder_max'] = (int) ($validated['reorder_max'] ?? 100);
         $validated['requires_prescription'] = $request->boolean('requires_prescription');
         $validated['is_controlled'] = $request->boolean('is_controlled');
+        $validated['base_uom'] = trim($validated['base_uom']);
+
+        TenantRolePermission::ensureUomExistsForTenant($tenantId, $validated['base_uom']);
 
         $product = Product::create($validated);
 
@@ -121,7 +130,8 @@ class MasterDataController extends Controller
     public function editProduct(Product $product)
     {
         $categories = Category::all();
-        return view('master.product_edit', compact('product', 'categories'));
+        $uoms = TenantRolePermission::getMasterUomsForTenant(Auth::user()?->tenant_id);
+        return view('master.product_edit', compact('product', 'categories', 'uoms'));
     }
 
     /**
@@ -141,7 +151,10 @@ class MasterDataController extends Controller
             'generic_name' => 'nullable|string|max:150',
             'dosage_strength' => 'nullable|string|max:50',
             'item_type' => 'required|string|max:50',
-            'category_id' => 'nullable|exists:categories,id',
+            'category_id' => [
+                'nullable',
+                \Illuminate\Validation\Rule::exists('categories', 'id')->where(fn($q) => $q->where('tenant_id', $tenantId)),
+            ],
             'base_uom' => 'required|string|max:30',
             'units_per_pack' => 'nullable|integer|min:1',
             'reorder_min' => 'nullable|integer|min:0',
@@ -157,6 +170,9 @@ class MasterDataController extends Controller
         $validated['reorder_max'] = (int) ($validated['reorder_max'] ?? $product->reorder_max ?? 100);
         $validated['requires_prescription'] = $request->boolean('requires_prescription');
         $validated['is_controlled'] = $request->boolean('is_controlled');
+        $validated['base_uom'] = trim($validated['base_uom']);
+
+        TenantRolePermission::ensureUomExistsForTenant($tenantId, $validated['base_uom']);
 
         $oldRetailPrice = (float) $product->unit_retail_price;
         $product->update($validated);
@@ -246,12 +262,160 @@ class MasterDataController extends Controller
     }
 
     /**
+     * Master Unit of Measurements (UOM) CRUD.
+     */
+    public function uoms()
+    {
+        $tenantId = Auth::user()?->tenant_id;
+        $uoms = TenantRolePermission::getMasterUomsForTenant($tenantId);
+
+        $productCounts = Product::selectRaw('base_uom, COUNT(*) as total')
+            ->groupBy('base_uom')
+            ->pluck('total', 'base_uom');
+
+        return view('master.uoms', compact('uoms', 'productCounts'));
+    }
+
+    public function storeUom(Request $request)
+    {
+        $tenantId = Auth::user()?->tenant_id;
+        if (!$tenantId) {
+            return back()->with('error', 'No active pharmacy tenant found.');
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:50',
+            'code' => 'nullable|string|max:15',
+            'group' => 'nullable|string|max:60',
+            'description' => 'nullable|string|max:200',
+        ]);
+
+        $cleanName = trim($validated['name']);
+        $uoms = TenantRolePermission::getMasterUomsForTenant($tenantId);
+
+        foreach ($uoms as $existing) {
+            if (strcasecmp(trim($existing['name']), $cleanName) === 0) {
+                if ($request->expectsJson()) {
+                    return response()->json(['success' => false, 'message' => "UOM '{$cleanName}' already exists."], 422);
+                }
+                return back()->with('error', "Unit of Measurement '{$cleanName}' already exists in your catalog.");
+            }
+        }
+
+        $newUom = [
+            'id' => 'uom_' . substr(md5(strtolower($cleanName) . uniqid()), 0, 10),
+            'name' => $cleanName,
+            'code' => !empty($validated['code']) ? trim($validated['code']) : substr($cleanName, 0, 6),
+            'group' => !empty($validated['group']) ? trim($validated['group']) : 'Custom / General',
+            'description' => !empty($validated['description']) ? trim($validated['description']) : '',
+        ];
+
+        $uoms[] = $newUom;
+        TenantRolePermission::saveMasterUomsForTenant($tenantId, $uoms);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => "Unit of Measurement '{$cleanName}' created.",
+                'uom' => $newUom,
+                'uoms' => $uoms,
+            ]);
+        }
+
+        return back()->with('success', "Unit of Measurement '{$cleanName}' added to Master UOM catalog.");
+    }
+
+    public function updateUom(Request $request, string $uomId)
+    {
+        $tenantId = Auth::user()?->tenant_id;
+        if (!$tenantId) {
+            return back()->with('error', 'No active pharmacy tenant found.');
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:50',
+            'code' => 'nullable|string|max:15',
+            'group' => 'nullable|string|max:60',
+            'description' => 'nullable|string|max:200',
+        ]);
+
+        $cleanName = trim($validated['name']);
+        $uoms = TenantRolePermission::getMasterUomsForTenant($tenantId);
+
+        foreach ($uoms as $existing) {
+            if (($existing['id'] ?? '') !== $uomId && strcasecmp(trim($existing['name']), $cleanName) === 0) {
+                return back()->with('error', "Another UOM with the name '{$cleanName}' already exists.");
+            }
+        }
+
+        $oldName = null;
+        $updated = false;
+        foreach ($uoms as &$uom) {
+            if (($uom['id'] ?? '') === $uomId) {
+                $oldName = $uom['name'];
+                $uom['name'] = $cleanName;
+                $uom['code'] = !empty($validated['code']) ? trim($validated['code']) : substr($cleanName, 0, 6);
+                $uom['group'] = !empty($validated['group']) ? trim($validated['group']) : ($uom['group'] ?? 'General');
+                $uom['description'] = isset($validated['description']) ? trim($validated['description']) : '';
+                $updated = true;
+                break;
+            }
+        }
+        unset($uom);
+
+        if (!$updated) {
+            return back()->with('error', 'Unit of Measurement not found.');
+        }
+
+        TenantRolePermission::saveMasterUomsForTenant($tenantId, $uoms);
+
+        // If the UOM name was changed, cascade update to products in this tenant using the old UOM name
+        if ($oldName && $oldName !== $cleanName) {
+            Product::where('base_uom', $oldName)->update(['base_uom' => $cleanName]);
+        }
+
+        return back()->with('success', "Unit of Measurement '{$cleanName}' updated successfully.");
+    }
+
+    public function destroyUom(string $uomId)
+    {
+        $tenantId = Auth::user()?->tenant_id;
+        if (!$tenantId) {
+            return back()->with('error', 'No active pharmacy tenant found.');
+        }
+
+        $uoms = TenantRolePermission::getMasterUomsForTenant($tenantId);
+        $deletedName = null;
+        $filtered = [];
+
+        foreach ($uoms as $uom) {
+            if (($uom['id'] ?? '') === $uomId) {
+                $deletedName = $uom['name'];
+                continue;
+            }
+            $filtered[] = $uom;
+        }
+
+        if (!$deletedName) {
+            return back()->with('error', 'Unit of Measurement not found.');
+        }
+
+        TenantRolePermission::saveMasterUomsForTenant($tenantId, $filtered);
+
+        return back()->with('success', "Unit of Measurement '{$deletedName}' deleted from Master UOM catalog.");
+    }
+
+    /**
      * Quick inline stock & batch price adjustment for Admins with mandatory reason logging.
      */
     public function adjustStock(Request $request)
     {
+        $tenantId = Auth::user()?->tenant_id;
         $validated = $request->validate([
-            'batch_id' => 'required|exists:product_batches,id',
+            'batch_id' => [
+                'required',
+                \Illuminate\Validation\Rule::exists('product_batches', 'id')->where(fn($q) => $q->where('tenant_id', $tenantId)),
+            ],
             'new_quantity' => 'required|integer',
             'selling_price' => 'nullable|numeric|min:0',
             'purchase_cost' => 'nullable|numeric|min:0',

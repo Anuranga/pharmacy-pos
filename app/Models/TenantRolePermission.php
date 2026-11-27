@@ -221,4 +221,140 @@ class TenantRolePermission extends Model
             ]
         );
     }
+
+    /**
+     * Default Master Unit of Measurements (UOM) catalog for a Pharmacy Tenant.
+     * Includes solid dosage forms, surgical/plaster length units (Meter, Roll, cm, Yard), liquids, injectables, and packaging.
+     */
+    public static function defaultMasterUoms(): array
+    {
+        return [
+            ['id' => 'uom_tablet', 'name' => 'Tablet', 'code' => 'Tab', 'group' => 'Solid Dosage', 'description' => 'Standard oral tablet / pill'],
+            ['id' => 'uom_capsule', 'name' => 'Capsule', 'code' => 'Cap', 'group' => 'Solid Dosage', 'description' => 'Hard or soft gelatin capsule'],
+            ['id' => 'uom_meter', 'name' => 'Meter', 'code' => 'm', 'group' => 'Surgical & Length', 'description' => 'Surgical plaster, crepe bandage, or gauze measured in meters'],
+            ['id' => 'uom_roll', 'name' => 'Roll', 'code' => 'Roll', 'group' => 'Surgical & Length', 'description' => 'Plaster roll, cotton roll, or bandage roll'],
+            ['id' => 'uom_cm', 'name' => 'Centimeter', 'code' => 'cm', 'group' => 'Surgical & Length', 'description' => 'Surgical tape or dressing measured in centimeters'],
+            ['id' => 'uom_yard', 'name' => 'Yard', 'code' => 'yd', 'group' => 'Surgical & Length', 'description' => 'Gauze or surgical dressing measured in yards'],
+            ['id' => 'uom_piece', 'name' => 'Piece', 'code' => 'Pc', 'group' => 'Surgical & Length', 'description' => 'Single piece (syringe, mask, plaster strip, device)'],
+            ['id' => 'uom_pair', 'name' => 'Pair', 'code' => 'Pr', 'group' => 'Surgical & Length', 'description' => 'Surgical gloves, orthopedic supports, stockings'],
+            ['id' => 'uom_bottle', 'name' => 'Bottle', 'code' => 'Btl', 'group' => 'Liquid & Topical', 'description' => 'Syrup, suspension, lotion, or antiseptic bottle'],
+            ['id' => 'uom_ml', 'name' => 'Milliliter', 'code' => 'ml', 'group' => 'Liquid & Topical', 'description' => 'Liquid volume measured in milliliters (ml)'],
+            ['id' => 'uom_tube', 'name' => 'Tube', 'code' => 'Tube', 'group' => 'Liquid & Topical', 'description' => 'Cream, ointment, or topical gel tube'],
+            ['id' => 'uom_drop', 'name' => 'Drop', 'code' => 'Drp', 'group' => 'Liquid & Topical', 'description' => 'Eye, ear, or nasal drop bottle'],
+            ['id' => 'uom_gram', 'name' => 'Gram', 'code' => 'g', 'group' => 'Liquid & Topical', 'description' => 'Powder, compounded cream, or cotton weight in grams'],
+            ['id' => 'uom_vial', 'name' => 'Vial', 'code' => 'Vial', 'group' => 'Injectable & Respiratory', 'description' => 'Injectable glass or plastic vial'],
+            ['id' => 'uom_ampoule', 'name' => 'Ampoule', 'code' => 'Amp', 'group' => 'Injectable & Respiratory', 'description' => 'Sealed glass injectable ampoule'],
+            ['id' => 'uom_inhaler', 'name' => 'Inhaler', 'code' => 'Inh', 'group' => 'Injectable & Respiratory', 'description' => 'Metered dose inhaler or respiratory device'],
+            ['id' => 'uom_sachet', 'name' => 'Sachet', 'code' => 'Sch', 'group' => 'Solid Dosage', 'description' => 'Powder packet or oral rehydration sachet'],
+            ['id' => 'uom_strip', 'name' => 'Strip', 'code' => 'Stp', 'group' => 'Packaging & General', 'description' => 'Blister strip / card'],
+            ['id' => 'uom_pack', 'name' => 'Pack', 'code' => 'Pk', 'group' => 'Packaging & General', 'description' => 'Multi-unit retail pack'],
+            ['id' => 'uom_box', 'name' => 'Box', 'code' => 'Box', 'group' => 'Packaging & General', 'description' => 'Outer box or carton'],
+            ['id' => 'uom_can', 'name' => 'Can', 'code' => 'Can', 'group' => 'Packaging & General', 'description' => 'Nutrition powder tin or aerosol spray can'],
+            ['id' => 'uom_unit', 'name' => 'Unit', 'code' => 'Unit', 'group' => 'Packaging & General', 'description' => 'General single unit'],
+        ];
+    }
+
+    /**
+     * Retrieve the tenant's Master UOM list (auto-seeded with default UOMs + any existing product base_uom values).
+     */
+    public static function getMasterUomsForTenant(?int $tenantId): array
+    {
+        $defaults = static::defaultMasterUoms();
+
+        if (!$tenantId) {
+            return $defaults;
+        }
+
+        try {
+            $row = static::where('tenant_id', $tenantId)
+                ->where('role_name', 'master_uoms')
+                ->first();
+
+            if (!$row || empty($row->permissions) || !is_array($row->permissions)) {
+                $uoms = $defaults;
+                static::saveMasterUomsForTenant($tenantId, $uoms);
+            } else {
+                $uoms = array_values(array_filter($row->permissions, fn($u) => is_array($u) && !empty($u['name'])));
+            }
+
+            // Ensure any distinct base_uom already used by this tenant's products is also present
+            $existingNames = array_map(fn($u) => strtolower(trim($u['name'])), $uoms);
+            $productUoms = Product::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->whereNotNull('base_uom')
+                ->distinct()
+                ->pluck('base_uom');
+
+            $addedAny = false;
+            foreach ($productUoms as $pUom) {
+                $clean = trim((string) $pUom);
+                if ($clean !== '' && !in_array(strtolower($clean), $existingNames, true)) {
+                    $uoms[] = [
+                        'id' => 'uom_' . substr(md5(strtolower($clean)), 0, 10),
+                        'name' => $clean,
+                        'code' => substr($clean, 0, 6),
+                        'group' => 'Custom / Existing',
+                        'description' => 'Used in existing product catalog',
+                    ];
+                    $existingNames[] = strtolower($clean);
+                    $addedAny = true;
+                }
+            }
+
+            if ($addedAny) {
+                static::saveMasterUomsForTenant($tenantId, $uoms);
+            }
+
+            return $uoms;
+        } catch (\Throwable $e) {
+            return $defaults;
+        }
+    }
+
+    /**
+     * Persist the tenant's Master UOM catalog.
+     */
+    public static function saveMasterUomsForTenant(int $tenantId, array $uoms): void
+    {
+        static::updateOrCreate(
+            [
+                'tenant_id' => $tenantId,
+                'role_name' => 'master_uoms',
+            ],
+            [
+                'permissions' => array_values($uoms),
+            ]
+        );
+    }
+
+    /**
+     * Ensure a given UOM name exists in the tenant's Master UOM catalog.
+     */
+    public static function ensureUomExistsForTenant(?int $tenantId, ?string $uomName, ?string $code = null, ?string $group = null, ?string $description = null): void
+    {
+        if (!$tenantId) {
+            return;
+        }
+        $cleanName = trim((string) $uomName);
+        if ($cleanName === '') {
+            return;
+        }
+
+        $uoms = static::getMasterUomsForTenant($tenantId);
+        foreach ($uoms as $u) {
+            if (strcasecmp(trim($u['name']), $cleanName) === 0) {
+                return;
+            }
+        }
+
+        $uoms[] = [
+            'id' => 'uom_' . substr(md5(strtolower($cleanName) . uniqid()), 0, 10),
+            'name' => $cleanName,
+            'code' => $code ? trim($code) : substr($cleanName, 0, 6),
+            'group' => $group ?: 'Custom / General',
+            'description' => $description ?: 'Custom unit of measurement',
+        ];
+
+        static::saveMasterUomsForTenant($tenantId, $uoms);
+    }
 }

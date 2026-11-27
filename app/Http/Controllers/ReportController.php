@@ -47,7 +47,9 @@ class ReportController extends Controller
     public function customerVsTransaction(Request $request)
     {
         $customers = Customer::orderBy('name')->get();
-        $selectedCustomerId = $request->get('customer_id');
+        $rawCustomerId = $request->get('customer_id');
+        $selectedCustomer = $rawCustomerId ? $customers->firstWhere('id', (int) $rawCustomerId) : null;
+        $selectedCustomerId = $selectedCustomer?->id;
 
         $query = Sale::with(['customer', 'cashier', 'items.product'])->latest();
 
@@ -86,7 +88,9 @@ class ReportController extends Controller
     public function supplierVsTransaction(Request $request)
     {
         $suppliers = Supplier::orderBy('name')->get();
-        $selectedSupplierId = $request->get('supplier_id');
+        $rawSupplierId = $request->get('supplier_id');
+        $selectedSupplier = $rawSupplierId ? $suppliers->firstWhere('id', (int) $rawSupplierId) : null;
+        $selectedSupplierId = $selectedSupplier?->id;
 
         $grnQuery = Grn::with(['supplier', 'receiver'])->latest();
         $paymentQuery = SupplierPayment::with(['supplier', 'grn', 'recorder'])->latest();
@@ -108,8 +112,6 @@ class ReportController extends Controller
 
         $grns = $grnQuery->paginate(15, ['*'], 'grn_page');
         $payments = $paymentQuery->paginate(15, ['*'], 'payment_page');
-
-        $selectedSupplier = $selectedSupplierId ? Supplier::find($selectedSupplierId) : null;
 
         return view('reports.supplier_vs_transaction', compact('suppliers', 'selectedSupplier', 'selectedSupplierId', 'grns', 'payments'));
     }
@@ -664,6 +666,7 @@ class ReportController extends Controller
         }
 
         $selectedProduct = $selectedProductId ? $products->firstWhere('id', (int) $selectedProductId) : null;
+        $selectedProductId = $selectedProduct ? $selectedProduct->id : '';
 
         // Date range handling (supports empty for All Time, or start_date & end_date)
         $preset = $request->get('preset', '');

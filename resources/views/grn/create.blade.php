@@ -72,7 +72,7 @@
 
         <!-- Dynamic Line Items Card -->
         <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden p-6 space-y-4">
-            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
                 <div>
                     <h3 class="font-display font-bold text-sm text-slate-900 flex items-center gap-2">
                         <i class="fa-solid fa-table-list text-emerald-600"></i> Consignment Line Items
@@ -80,10 +80,17 @@
                     <p class="ui-subheading text-[11px] text-slate-500">Fill drug name, batch number, expiry date, quantities and pricing per line.</p>
                 </div>
 
-                <button type="button" @click="addLineItem()" 
-                        class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold rounded-xl text-xs flex items-center gap-1.5 transition-colors">
-                    <i class="fa-solid fa-plus"></i> Add Line Item
-                </button>
+                <div class="flex items-center gap-2">
+                    <a href="{{ route('master.uoms') }}"
+                       class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs flex items-center gap-1.5 transition-colors">
+                        <i class="fa-solid fa-ruler-combined text-emerald-600"></i>
+                        <span>+ Manage UOMs (Meter, Roll, etc.)</span>
+                    </a>
+                    <button type="button" @click="addLineItem()" 
+                            class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold rounded-xl text-xs flex items-center gap-1.5 transition-colors cursor-pointer">
+                        <i class="fa-solid fa-plus"></i> Add Line Item
+                    </button>
+                </div>
             </div>
 
             <!-- Items Table -->
@@ -153,20 +160,34 @@
                                     </div>
                                 </td>
 
-                                <!-- UOM Mode (Unit/Tablet vs Pack) & Pack Size -->
-                                <td class="py-2.5 px-2">
+                                <!-- UOM Selection (Master UOMs: Meter, Roll, Tablet, Bottle, etc.) & Single vs Pack Mode -->
+                                <td class="py-2.5 px-2 space-y-1">
+                                    @php
+                                        $grnUoms = $uoms ?? \App\Models\TenantRolePermission::getMasterUomsForTenant(auth()->user()->tenant_id ?? null);
+                                    @endphp
+                                    <div class="flex items-center gap-1">
+                                        <span class="text-[9px] font-bold uppercase text-slate-400 shrink-0">UOM:</span>
+                                        <select :name="'items[' + index + '][base_uom]'"
+                                                x-model="line.base_uom"
+                                                class="w-full px-1.5 py-1 bg-slate-50 border border-slate-300 rounded-lg text-[11px] font-bold text-slate-800 focus:bg-white focus:ring-1 focus:ring-emerald-500">
+                                            @foreach($grnUoms as $u)
+                                            <option value="{{ $u['name'] }}">{{ $u['name'] }}{{ !empty($u['code']) && $u['code'] !== $u['name'] ? ' (' . $u['code'] . ')' : '' }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+
                                     <select :name="'items[' + index + '][purchase_uom]'"
                                             x-model="line.purchase_uom"
                                             @change="onUomChange(index)"
-                                            class="w-full px-2 py-1.5 border rounded-lg text-xs font-bold focus:ring-1 focus:ring-emerald-500"
+                                            class="w-full px-2 py-1 border rounded-lg text-[11px] font-bold focus:ring-1 focus:ring-emerald-500"
                                             :class="line.purchase_uom === 'pack' ? 'bg-indigo-50 border-indigo-300 text-indigo-800' : 'bg-white border-slate-300 text-slate-700'">
-                                        <option value="unit" x-text="(line.base_uom || 'Tablet') + ' (Single)'"></option>
-                                        <option value="pack" x-text="'Pack → ' + (line.base_uom || 'Tablets')"></option>
+                                        <option value="unit" x-text="(line.base_uom || 'Unit') + ' (Single)'"></option>
+                                        <option value="pack" x-text="'Pack / Roll → ' + (line.base_uom || 'Units')"></option>
                                     </select>
 
                                     <template x-if="line.purchase_uom === 'pack'">
-                                        <div class="mt-1.5 flex items-center gap-1 bg-indigo-50/80 px-2 py-1 rounded-lg border border-indigo-200 text-[10px]">
-                                            <span class="font-semibold text-indigo-700 whitespace-nowrap">1 Pack =</span>
+                                        <div class="mt-1 flex items-center gap-1 bg-indigo-50/80 px-2 py-1 rounded-lg border border-indigo-200 text-[10px]">
+                                            <span class="font-semibold text-indigo-700 whitespace-nowrap">1 Pk/Roll =</span>
                                             <input type="number"
                                                    min="1"
                                                    :name="'items[' + index + '][units_per_pack]'"
@@ -174,7 +195,7 @@
                                                    @input="onPackSizeChange(index)"
                                                    required
                                                    class="w-14 px-1 py-0.5 bg-white border border-indigo-300 rounded text-center font-mono font-bold text-indigo-900 text-[11px]">
-                                            <span class="font-semibold text-indigo-700 truncate" x-text="line.base_uom || 'Tab'"></span>
+                                            <span class="font-semibold text-indigo-700 truncate" x-text="line.base_uom || 'Unit'"></span>
                                         </div>
                                     </template>
                                     <template x-if="line.purchase_uom !== 'pack'">

@@ -26,6 +26,17 @@ class RoleMiddleware
         }
 
         $user = Auth::user();
+
+        // Enforce active user and active pharmacy tenant on every protected request
+        if ($user->status !== 'active' || (!$user->isSuperAdmin() && $user->tenant && !$user->tenant->is_active)) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            return redirect()->route('login')->withErrors([
+                'email' => 'Your pharmacy tenant or staff account has been disabled.',
+            ]);
+        }
+
         $userRole = strtolower($user->role ? $user->role->name : 'cashier');
 
         $allowedRoles = array_map('strtolower', $roles);

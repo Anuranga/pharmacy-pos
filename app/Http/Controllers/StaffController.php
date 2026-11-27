@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Role;
+use App\Models\Tenant;
 use App\Models\TenantRolePermission;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -178,5 +179,38 @@ class StaffController extends Controller
         TenantRolePermission::saveUiSettingsForTenant($tenantId, $enabledKeys);
 
         return back()->with('success', 'Interface & Dashboard display preferences updated successfully.');
+    }
+
+    /**
+     * Allow Pharmacy Admin to update their own Pharmacy Shop Name, Phone, and Address.
+     */
+    public function updateTenantProfile(Request $request)
+    {
+        $user = Auth::user();
+        if (!$user || !$user->tenant_id || !$user->isAdmin()) {
+            abort(403, 'Only the Pharmacy Administrator can update the pharmacy profile.');
+        }
+
+        $tenant = Tenant::where('id', $user->tenant_id)->firstOrFail();
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:150',
+            'phone' => 'nullable|string|max:50',
+            'address' => 'nullable|string|max:255',
+        ]);
+
+        $oldName = $tenant->name;
+        $newName = trim($validated['name']);
+        $tenant->update([
+            'name' => $newName,
+            'phone' => $validated['phone'] ? trim($validated['phone']) : null,
+            'address' => $validated['address'] ? trim($validated['address']) : null,
+        ]);
+
+        $msg = ($oldName !== $newName)
+            ? "Pharmacy name updated from '{$oldName}' to '{$newName}'."
+            : "Pharmacy profile for '{$newName}' updated successfully.";
+
+        return back()->with('success', $msg);
     }
 }

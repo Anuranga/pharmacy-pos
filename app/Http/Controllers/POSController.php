@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\ProductBatch;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\TenantRolePermission;
 use App\Services\FEFOAllocationService;
 use Exception;
 use Illuminate\Http\Request;
@@ -31,6 +32,7 @@ class POSController extends Controller
     public function index()
     {
         $categories = Category::all();
+        $uoms = TenantRolePermission::getMasterUomsForTenant(Auth::user()?->tenant_id);
         $customers = Customer::orderBy('name')->get();
         $recentSales = Sale::with(['customer', 'cashier'])
             ->latest()
@@ -44,7 +46,7 @@ class POSController extends Controller
             'today_credit' => (float) Sale::whereDate('created_at', today())->where('status', 'completed')->where('payment_type', 'credit_lending')->sum('grand_total'),
         ];
 
-        return view('pos.index', compact('categories', 'customers', 'recentSales', 'stats'));
+        return view('pos.index', compact('categories', 'uoms', 'customers', 'recentSales', 'stats'));
     }
 
     /**
@@ -236,7 +238,10 @@ class POSController extends Controller
             'is_controlled' => 'nullable|boolean',
         ]);
 
-        return DB::transaction(function () use ($validated) {
+        return DB::transaction(function () use ($validated, $tenantId) {
+            $cleanUom = trim($validated['base_uom']);
+            TenantRolePermission::ensureUomExistsForTenant($tenantId, $cleanUom);
+
             $product = Product::create([
                 'barcode_sku' => $validated['barcode_sku'],
                 'brand_name' => $validated['brand_name'],
@@ -244,7 +249,7 @@ class POSController extends Controller
                 'dosage_strength' => $validated['dosage_strength'] ?? null,
                 'item_type' => $validated['item_type'],
                 'category_id' => $validated['category_id'] ?? null,
-                'base_uom' => $validated['base_uom'],
+                'base_uom' => $cleanUom,
                 'units_per_pack' => max(1, (int) ($validated['units_per_pack'] ?? 1)),
                 'reorder_min' => 10,
                 'reorder_max' => 100,
@@ -279,13 +284,20 @@ class POSController extends Controller
      */
     public function checkout(Request $request)
     {
+        $tenantId = Auth::user()?->tenant_id;
         $validated = $request->validate([
             'items' => 'required|array|min:1',
-            'items.*.product_id' => 'required|exists:products,id',
+            'items.*.product_id' => [
+                'required',
+                \Illuminate\Validation\Rule::exists('products', 'id')->where(fn($q) => $q->where('tenant_id', $tenantId)),
+            ],
             'items.*.quantity' => 'required|integer|min:1',
             'items.*.unit_price' => 'nullable|numeric|min:0',
             'items.*.batch_id' => 'nullable|integer',
-            'customer_id' => 'nullable|exists:customers,id',
+            'customer_id' => [
+                'nullable',
+                \Illuminate\Validation\Rule::exists('customers', 'id')->where(fn($q) => $q->where('tenant_id', $tenantId)),
+            ],
             'payment_type' => 'required|in:cash,card,qr,credit_lending,split',
             'amount_paid' => 'nullable|numeric|min:0',
             'discount_amount' => 'nullable|numeric',

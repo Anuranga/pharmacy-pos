@@ -2,12 +2,26 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 
 class PurchaseReturnItem extends Model
 {
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope('tenant', function (Builder $builder) {
+            if (Auth::hasUser()) {
+                $tenantId = Auth::user()?->tenant_id;
+                if ($tenantId) {
+                    $builder->whereHas('purchaseReturn', fn($q) => $q->where('purchase_returns.tenant_id', $tenantId));
+                }
+            }
+        });
+    }
 
     protected $fillable = [
         'purchase_return_id',

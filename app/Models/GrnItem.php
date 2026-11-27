@@ -2,12 +2,26 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 
 class GrnItem extends Model
 {
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope('tenant', function (Builder $builder) {
+            if (Auth::hasUser()) {
+                $tenantId = Auth::user()?->tenant_id;
+                if ($tenantId) {
+                    $builder->whereHas('grn', fn($q) => $q->where('grns.tenant_id', $tenantId));
+                }
+            }
+        });
+    }
 
     protected $fillable = [
         'grn_id',

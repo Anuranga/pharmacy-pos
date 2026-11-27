@@ -2,12 +2,26 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 
 class SaleItem extends Model
 {
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope('tenant', function (Builder $builder) {
+            if (Auth::hasUser()) {
+                $tenantId = Auth::user()?->tenant_id;
+                if ($tenantId) {
+                    $builder->whereHas('sale', fn($q) => $q->where('sales.tenant_id', $tenantId));
+                }
+            }
+        });
+    }
 
     protected $fillable = [
         'sale_id',

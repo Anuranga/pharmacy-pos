@@ -115,11 +115,24 @@
             </div>
 
             <!-- Row 3: Category, Form, UOM -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            @php
+                $uoms = $uoms ?? \App\Models\TenantRolePermission::getMasterUomsForTenant(auth()->user()->tenant_id ?? null);
+                $groupedUoms = collect($uoms)->groupBy(fn($u) => $u['group'] ?? 'General');
+                $currentBaseUom = old('base_uom', $product->base_uom);
+            @endphp
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4"
+                 x-data="{
+                     selectedUom: '{{ addslashes($currentBaseUom) }}',
+                     customUomMode: false,
+                     customUomValue: ''
+                 }">
                 <div>
-                    <label class="block font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                        Therapeutic Category
-                    </label>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block font-semibold text-slate-700 uppercase tracking-wider">
+                            Therapeutic Category
+                        </label>
+                        <a href="{{ route('master.categories') }}" class="text-[10px] font-bold text-emerald-600 hover:underline">+ Categories</a>
+                    </div>
                     <select name="category_id" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 font-medium">
                         <option value="">-- Unassigned Category --</option>
                         @foreach($categories as $c)
@@ -130,7 +143,7 @@
 
                 <div>
                     <label class="block font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                        Dosage Form <span class="text-rose-500">*</span>
+                        Item / Dosage Form <span class="text-rose-500">*</span>
                     </label>
                     <select name="item_type" required class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 font-medium">
                         @php $type = old('item_type', $product->item_type); @endphp
@@ -140,17 +153,59 @@
                         <option value="injection" {{ $type == 'injection' ? 'selected' : '' }}>Injection / Infusion</option>
                         <option value="inhaler" {{ $type == 'inhaler' ? 'selected' : '' }}>Inhaler / Respule</option>
                         <option value="cream" {{ $type == 'cream' ? 'selected' : '' }}>Cream / Ointment / Gel</option>
-                        <option value="drops" {{ $type == 'drops' ? 'selected' : '' }}>Eye / Ear Drops</option>
+                        <option value="drops" {{ $type == 'drops' ? 'selected' : '' }}>Eye / Ear / Nasal Drops</option>
+                        <option value="plaster_surgical" {{ $type == 'plaster_surgical' ? 'selected' : '' }}>Plaster / Surgical / Bandage (Meters / Rolls)</option>
+                        <option value="powder_sachet" {{ $type == 'powder_sachet' ? 'selected' : '' }}>Powder / Sachet / Granules</option>
                         <option value="device" {{ $type == 'device' ? 'selected' : '' }}>Medical Device / Surgical</option>
+                        <option value="general" {{ $type == 'general' ? 'selected' : '' }}>General / OTC / Other</option>
                     </select>
                 </div>
 
                 <div>
-                    <label class="block font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                        Base UOM (Unit of Measure) <span class="text-rose-500">*</span>
-                    </label>
-                    <input type="text" name="base_uom" value="{{ old('base_uom', $product->base_uom) }}" required placeholder="e.g. Tablet, Bottle, Ampoule"
-                           class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 font-medium">
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block font-semibold text-slate-700 uppercase tracking-wider">
+                            Base UOM (Unit of Measure) <span class="text-rose-500">*</span>
+                        </label>
+                        <a href="{{ route('master.uoms') }}" class="text-[10px] font-bold text-emerald-600 hover:underline">
+                            <i class="fa-solid fa-ruler-combined mr-0.5"></i> + Manage UOMs
+                        </a>
+                    </div>
+
+                    <template x-if="!customUomMode">
+                        <div class="flex gap-1.5">
+                            <select name="base_uom" x-model="selectedUom" required
+                                    class="flex-1 px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 font-bold text-slate-900">
+                                @foreach($groupedUoms as $groupName => $groupItems)
+                                <optgroup label="{{ $groupName }}">
+                                    @foreach($groupItems as $u)
+                                    <option value="{{ $u['name'] }}" {{ $currentBaseUom === $u['name'] ? 'selected' : '' }}>
+                                        {{ $u['name'] }}{{ !empty($u['code']) && $u['code'] !== $u['name'] ? ' (' . $u['code'] . ')' : '' }}
+                                    </option>
+                                    @endforeach
+                                </optgroup>
+                                @endforeach
+                            </select>
+                            <button type="button"
+                                    @click="customUomMode = true; customUomValue = ''"
+                                    title="Type a new custom Unit of Measure"
+                                    class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-300 font-bold text-xs cursor-pointer shrink-0">
+                                + New
+                            </button>
+                        </div>
+                    </template>
+
+                    <template x-if="customUomMode">
+                        <div class="flex gap-1.5">
+                            <input type="text" name="base_uom" x-model="customUomValue" required
+                                   placeholder="Type new UOM (e.g. Meter, Roll)..."
+                                   class="flex-1 px-3 py-2 bg-white border border-emerald-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 font-bold text-slate-900">
+                            <button type="button"
+                                    @click="customUomMode = false"
+                                    class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-300 font-semibold text-xs cursor-pointer shrink-0">
+                                List
+                            </button>
+                        </div>
+                    </template>
                 </div>
             </div>
 

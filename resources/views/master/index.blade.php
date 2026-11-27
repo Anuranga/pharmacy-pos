@@ -15,8 +15,12 @@
             <p class="ui-subheading text-sm text-slate-500 mt-1">Manage all pharmaceuticals, dosage forms, SKU barcodes, and live inventory balances.</p>
         </div>
 
-        <div class="flex items-center gap-3">
-            <a href="{{ route('master.categories') }}" class="px-4 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold rounded-xl text-xs shadow-xs transition-colors flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2.5">
+            <a href="{{ route('master.uoms') }}" class="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold rounded-xl text-xs shadow-xs transition-colors flex items-center gap-2">
+                <i class="fa-solid fa-ruler-combined text-emerald-600"></i>
+                <span>UOM Master</span>
+            </a>
+            <a href="{{ route('master.categories') }}" class="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold rounded-xl text-xs shadow-xs transition-colors flex items-center gap-2">
                 <i class="fa-solid fa-tags text-slate-500"></i>
                 <span>Categories</span>
             </a>
@@ -101,7 +105,12 @@
                     <option value="syrup" {{ request('item_type') == 'syrup' ? 'selected' : '' }}>Syrup</option>
                     <option value="injection" {{ request('item_type') == 'injection' ? 'selected' : '' }}>Injection</option>
                     <option value="inhaler" {{ request('item_type') == 'inhaler' ? 'selected' : '' }}>Inhaler</option>
-                    <option value="cream" {{ request('item_type') == 'cream' ? 'selected' : '' }}>Cream</option>
+                    <option value="cream" {{ request('item_type') == 'cream' ? 'selected' : '' }}>Cream / Ointment</option>
+                    <option value="drops" {{ request('item_type') == 'drops' ? 'selected' : '' }}>Drops</option>
+                    <option value="plaster_surgical" {{ request('item_type') == 'plaster_surgical' ? 'selected' : '' }}>Plaster / Surgical</option>
+                    <option value="powder_sachet" {{ request('item_type') == 'powder_sachet' ? 'selected' : '' }}>Powder / Sachet</option>
+                    <option value="device" {{ request('item_type') == 'device' ? 'selected' : '' }}>Medical Device</option>
+                    <option value="general" {{ request('item_type') == 'general' ? 'selected' : '' }}>General / OTC</option>
                 </select>
             </div>
 

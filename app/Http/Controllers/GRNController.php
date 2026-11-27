@@ -7,6 +7,7 @@ use App\Models\GrnItem;
 use App\Models\Product;
 use App\Models\ProductBatch;
 use App\Models\Supplier;
+use App\Models\TenantRolePermission;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -51,9 +52,10 @@ class GRNController extends Controller
     {
         $suppliers = Supplier::orderBy('name')->get();
         $products = Product::orderBy('brand_name')->get();
+        $uoms = TenantRolePermission::getMasterUomsForTenant(Auth::user()?->tenant_id);
         $nextGrnNumber = 'GRN-' . date('Ymd') . '-' . strtoupper(Str::random(4));
 
-        return view('grn.create', compact('suppliers', 'products', 'nextGrnNumber'));
+        return view('grn.create', compact('suppliers', 'products', 'uoms', 'nextGrnNumber'));
     }
 
     /**
@@ -62,15 +64,23 @@ class GRNController extends Controller
      */
     public function store(Request $request)
     {
+        $tenantId = Auth::user()?->tenant_id;
         $validated = $request->validate([
-            'supplier_id' => 'required|exists:suppliers,id',
+            'supplier_id' => [
+                'required',
+                \Illuminate\Validation\Rule::exists('suppliers', 'id')->where(fn($q) => $q->where('tenant_id', $tenantId)),
+            ],
             'invoice_number' => 'nullable|string|max:100',
             'invoice_date' => 'required|date',
             'notes' => 'nullable|string',
             'items' => 'required|array|min:1',
-            'items.*.product_id' => 'required|exists:products,id',
+            'items.*.product_id' => [
+                'required',
+                \Illuminate\Validation\Rule::exists('products', 'id')->where(fn($q) => $q->where('tenant_id', $tenantId)),
+            ],
             'items.*.batch_number' => 'required|string|max:100',
             'items.*.expiry_date' => 'required|date|after:today',
+            'items.*.base_uom' => 'nullable|string|max:40',
             'items.*.purchase_uom' => 'nullable|in:unit,pack',
             'items.*.units_per_pack' => 'nullable|integer|min:1',
             'items.*.quantity_received' => 'required|integer|min:1',
@@ -133,6 +143,7 @@ class GRNController extends Controller
                     'product_id' => $item['product_id'],
                     'batch_number' => trim($item['batch_number']),
                     'expiry_date' => $item['expiry_date'],
+                    'base_uom' => !empty($item['base_uom']) ? trim($item['base_uom']) : null,
                     'purchase_uom' => $purchaseUom,
                     'units_per_pack' => $unitsPerPack,
                     'packs_received' => $packsReceived,
@@ -162,6 +173,9 @@ class GRNController extends Controller
 
             // Process GRN items & inventory batches
             foreach ($grnItemsData as $itemData) {
+                $selectedBaseUom = $itemData['base_uom'] ?? null;
+                unset($itemData['base_uom']);
+
                 $itemData['grn_id'] = $grn->id;
                 GrnItem::create($itemData);
 
@@ -192,11 +206,15 @@ class GRNController extends Controller
                     ]);
                 }
 
-                // Recalculate average purchase cost and update product retail price & pack size
+                // Recalculate average purchase cost and update product retail price, UOM & pack size
                 $product = Product::where('id', $itemData['product_id'])->first();
                 if ($product) {
                     $product->unit_cost_price = $itemData['cost_price'];
                     $product->unit_retail_price = $itemData['retail_price'];
+                    if (!empty($selectedBaseUom)) {
+                        $product->base_uom = $selectedBaseUom;
+                        TenantRolePermission::ensureUomExistsForTenant(Auth::user()?->tenant_id, $selectedBaseUom);
+                    }
                     if ($itemData['purchase_uom'] === 'pack' && $itemData['units_per_pack'] > 1) {
                         $product->units_per_pack = $itemData['units_per_pack'];
                     }
@@ -238,12 +256,14 @@ class GRNController extends Controller
         if ($selectedProductId) {
             $selectedProduct = Product::with(['category'])->find($selectedProductId);
 
-            $history = GrnItem::where('product_id', $selectedProductId)
-                ->with(['grn.supplier', 'grn.receiver'])
-                ->join('grns', 'grn_items.grn_id', '=', 'grns.id')
-                ->orderBy('grns.invoice_date', 'desc')
-                ->select('grn_items.*')
-                ->get();
+            if ($selectedProduct) {
+                $history = GrnItem::where('product_id', $selectedProduct->id)
+                    ->with(['grn.supplier', 'grn.receiver'])
+                    ->join('grns', 'grn_items.grn_id', '=', 'grns.id')
+                    ->orderBy('grns.invoice_date', 'desc')
+                    ->select('grn_items.*')
+                    ->get();
+            }
         }
 
         return view('grn.item_history', compact('products', 'selectedProduct', 'history', 'selectedProductId'));

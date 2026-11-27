@@ -42,10 +42,11 @@ Route::middleware(['auth'])->group(function () {
         Route::put('/tenants/{tenant}', [SuperAdminController::class, 'updateTenant'])->name('tenants.update');
     });
 
-    // Pharmacy Admin: Staff (Managers, Cashiers, Staff) & Role-Wise Permissions
+    // Pharmacy Admin: Staff (Managers, Cashiers, Staff), Pharmacy Profile & Role-Wise Permissions
     Route::prefix('staff')->name('staff.')->middleware(['role:admin'])->group(function () {
         Route::get('/', [StaffController::class, 'index'])->name('index');
         Route::post('/', [StaffController::class, 'storeStaff'])->name('store');
+        Route::put('/tenant-profile', [StaffController::class, 'updateTenantProfile'])->name('tenant.update');
         Route::put('/{user}', [StaffController::class, 'updateStaff'])->name('update');
         Route::post('/{user}/password', [StaffController::class, 'changePassword'])->name('password');
         Route::post('/permissions', [StaffController::class, 'updateRolePermissions'])->name('permissions.update');
@@ -112,6 +113,10 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/categories', [MasterDataController::class, 'storeCategory'])->name('categories.store');
             Route::put('/categories/{category}', [MasterDataController::class, 'updateCategory'])->name('categories.update');
             Route::delete('/categories/{category}', [MasterDataController::class, 'destroyCategory'])->name('categories.destroy');
+            Route::get('/uoms', [MasterDataController::class, 'uoms'])->name('uoms');
+            Route::post('/uoms', [MasterDataController::class, 'storeUom'])->name('uoms.store');
+            Route::put('/uoms/{uomId}', [MasterDataController::class, 'updateUom'])->name('uoms.update');
+            Route::delete('/uoms/{uomId}', [MasterDataController::class, 'destroyUom'])->name('uoms.destroy');
             Route::post('/adjust-stock', [MasterDataController::class, 'adjustStock'])->name('adjust-stock');
         });
 

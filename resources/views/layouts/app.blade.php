@@ -77,31 +77,103 @@
 
     <!-- Top Navigation Bar -->
     <header class="no-print bg-slate-900 text-white shadow-lg sticky top-0 z-40 border-b border-slate-800">
-        <div class="w-full max-w-[1600px] mx-auto px-3 sm:px-5">
-            <div class="flex items-center justify-between h-14 gap-2">
+        <div class="w-full max-w-[1600px] mx-auto px-2.5 sm:px-4">
+            <div class="flex items-center justify-between h-14 gap-1.5">
                 
-                <!-- Logo & Brand -->
-                <div class="flex items-center shrink-0">
+                <!-- Logo & Brand (with Admin Edit Pharmacy Name Modal Trigger) -->
+                <div class="flex items-center shrink-0 gap-1" x-data="{ editPharmacyNameModal: false }">
                     <a href="{{ auth()->user()->isSuperAdmin() ? route('super-admin.tenants.index') : route('dashboard') }}" class="flex items-center space-x-2 group">
-                        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center text-white shadow-md shadow-emerald-500/20 group-hover:scale-105 transition-transform">
-                            <i class="fa-solid fa-mortar-pestle text-base"></i>
+                        <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center text-white shadow-md shadow-emerald-500/20 group-hover:scale-105 transition-transform shrink-0">
+                            <i class="fa-solid fa-mortar-pestle text-sm"></i>
                         </div>
-                        <div>
-                            <span class="font-display font-bold text-base tracking-tight text-white flex items-center gap-1.5 leading-none">
-                                {{ auth()->user()->tenant->name ?? 'PharmaCare' }} <span class="text-[10px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded font-mono font-medium border border-emerald-500/30">{{ auth()->user()->isSuperAdmin() ? 'SUPER ADMIN' : 'POS Pro' }}</span>
+                        <div class="min-w-0">
+                            <span class="font-display font-bold text-sm xl:text-base tracking-tight text-white flex items-center gap-1 leading-none">
+                                <span class="truncate max-w-[145px] xl:max-w-[200px]" title="{{ auth()->user()->tenant->name ?? 'PharmaCare' }}">{{ auth()->user()->tenant->name ?? 'PharmaCare' }}</span>
+                                @if(auth()->user()->isSuperAdmin())
+                                <span class="text-[9px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded font-mono font-medium border border-amber-500/30 shrink-0">SUPER ADMIN</span>
+                                @endif
                             </span>
-                            <span class="text-[9px] text-slate-400 hidden xl:block tracking-wider uppercase font-medium mt-0.5">
-                                {{ auth()->user()->tenant ? ('Tenant: ' . auth()->user()->tenant->code) : 'Multi-Tenant Platform Control' }}
+                            <span class="text-[9px] text-slate-400 hidden 2xl:block tracking-wider uppercase font-medium mt-0.5">
+                                {{ auth()->user()->tenant ? ('Code: ' . auth()->user()->tenant->code) : 'Multi-Tenant Platform Control' }}
                             </span>
                         </div>
                     </a>
+
+                    @if(auth()->user()->isAdmin() && !auth()->user()->isSuperAdmin() && auth()->user()->tenant)
+                    <button type="button"
+                            @click="editPharmacyNameModal = true"
+                            title="Edit Pharmacy Name, Phone & Address"
+                            class="p-1 rounded-lg bg-slate-800 hover:bg-emerald-600 text-slate-400 hover:text-white border border-slate-700 transition-colors text-xs cursor-pointer shrink-0">
+                        <i class="fa-solid fa-pen-to-square text-[10px]"></i>
+                    </button>
+
+                    <!-- Global Admin Modal: Change Pharmacy Name, Phone & Address -->
+                    <div x-show="editPharmacyNameModal" x-cloak
+                         class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 text-slate-800">
+                        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200"
+                             @click.outside="editPharmacyNameModal = false">
+                            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                                <h3 class="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+                                    <i class="fa-solid fa-store text-emerald-600"></i>
+                                    <span>Edit Pharmacy Name & Profile</span>
+                                </h3>
+                                <button type="button" @click="editPharmacyNameModal = false" class="text-slate-400 hover:text-slate-600 text-lg cursor-pointer">&times;</button>
+                            </div>
+
+                            <form method="POST" action="{{ route('staff.tenant.update') }}" class="space-y-3.5 mt-4 text-xs">
+                                @csrf
+                                @method('PUT')
+
+                                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                                    <span class="text-slate-500">Shop Tenant Code:</span>
+                                    <strong class="font-mono text-emerald-700">{{ auth()->user()->tenant->code }}</strong>
+                                </div>
+
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">Pharmacy Shop Name *</label>
+                                    <input type="text" name="name" required
+                                           value="{{ auth()->user()->tenant->name }}"
+                                           placeholder="e.g. City Care Pharmacy"
+                                           class="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">Pharmacy Contact Phone</label>
+                                    <input type="text" name="phone"
+                                           value="{{ auth()->user()->tenant->phone }}"
+                                           placeholder="e.g. +94 11 234 5678"
+                                           class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">Pharmacy Address (Printed on Receipts)</label>
+                                    <input type="text" name="address"
+                                           value="{{ auth()->user()->tenant->address }}"
+                                           placeholder="e.g. No. 45, Main Street, Colombo"
+                                           class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+
+                                <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                                    <button type="button" @click="editPharmacyNameModal = false"
+                                            class="px-4 py-2 border border-slate-300 rounded-xl text-slate-600 hover:bg-slate-50 font-semibold cursor-pointer">
+                                        Cancel
+                                    </button>
+                                    <button type="submit"
+                                            class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-sm cursor-pointer">
+                                        Save Pharmacy Name
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    @endif
                 </div>
 
                 <!-- Main Nav Links -->
-                <nav class="hidden md:flex items-center space-x-1">
+                <nav class="hidden md:flex items-center space-x-0.5 xl:space-x-1">
                     @if(auth()->user()->isSuperAdmin())
                     <a href="{{ route('super-admin.tenants.index') }}"
-                       class="px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 {{ request()->routeIs('super-admin.*') ? 'bg-amber-600 text-white shadow-sm' : 'text-amber-300 hover:text-white hover:bg-slate-800' }}">
+                       class="px-2 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 {{ request()->routeIs('super-admin.*') ? 'bg-amber-600 text-white shadow-sm' : 'text-amber-300 hover:text-white hover:bg-slate-800' }}">
                         <i class="fa-solid fa-crown"></i>
                         <span>Tenants Control</span>
                     </a>
@@ -111,7 +183,7 @@
                     <!-- Executive Dashboard -->
                     @if(auth()->user()->hasPermission('view_dashboard'))
                     <a href="{{ route('dashboard') }}" 
-                       class="px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 {{ request()->routeIs('dashboard') ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
+                       class="px-2 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 {{ request()->routeIs('dashboard') ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
                         <i class="fa-solid fa-gauge-high {{ request()->routeIs('dashboard') ? 'text-white' : 'text-emerald-400' }}"></i>
                         <span>Dashboard</span>
                     </a>
@@ -120,10 +192,9 @@
                     <!-- POS Terminal -->
                     @if(auth()->user()->hasPermission('pos_access'))
                     <a href="{{ route('pos.index') }}" 
-                       class="px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 {{ request()->routeIs('pos.*') ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
+                       class="px-2 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 {{ request()->routeIs('pos.*') ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
                         <i class="fa-solid fa-cash-register {{ request()->routeIs('pos.*') ? 'text-white' : 'text-emerald-400' }}"></i>
                         <span>POS Counter</span>
-                        <span class="hidden 2xl:inline text-[10px] bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded border border-slate-700">F2/F8</span>
                     </a>
                     @endif
 
@@ -131,10 +202,10 @@
                     @if(auth()->user()->hasPermission('manage_master_data'))
                     <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                         <button @click="open = !open" 
-                                class="px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 {{ request()->routeIs('master.*') ? 'bg-slate-800 text-emerald-400' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
+                                class="px-2 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1 cursor-pointer {{ request()->routeIs('master.*') ? 'bg-slate-800 text-emerald-400' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
                             <i class="fa-solid fa-boxes-stacked"></i>
                             <span>Master Data</span>
-                            <i class="fa-solid fa-chevron-down text-[10px] transition-transform" :class="{ 'rotate-180': open }"></i>
+                            <i class="fa-solid fa-chevron-down text-[9px] transition-transform" :class="{ 'rotate-180': open }"></i>
                         </button>
                         <div x-show="open" x-cloak
                              class="absolute left-0 mt-2 w-56 rounded-xl bg-slate-900 border border-slate-800 shadow-2xl py-2 z-50 text-sm">
@@ -146,6 +217,9 @@
                             </a>
                             <a href="{{ route('master.categories') }}" class="block px-4 py-2 text-slate-200 hover:bg-slate-800 hover:text-emerald-400 font-medium">
                                 <i class="fa-solid fa-tags mr-2 text-emerald-400"></i> Therapeutic Categories
+                            </a>
+                            <a href="{{ route('master.uoms') }}" class="block px-4 py-2 text-slate-200 hover:bg-slate-800 hover:text-emerald-400 font-medium">
+                                <i class="fa-solid fa-ruler-combined mr-2 text-emerald-400"></i> Unit of Measurements (UOM)
                             </a>
                             <div class="border-t border-slate-800 my-1"></div>
                             <a href="{{ route('customers.index') }}" class="block px-4 py-2 text-slate-200 hover:bg-slate-800 hover:text-emerald-400 font-medium">
@@ -159,10 +233,10 @@
                     @if(auth()->user()->hasPermission('manage_grn'))
                     <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                         <button @click="open = !open" 
-                                class="px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 {{ request()->routeIs('grn.*') ? 'bg-slate-800 text-emerald-400' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
+                                class="px-2 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1 cursor-pointer {{ request()->routeIs('grn.*') ? 'bg-slate-800 text-emerald-400' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
                             <i class="fa-solid fa-truck-ramp-box"></i>
                             <span>GRN</span>
-                            <i class="fa-solid fa-chevron-down text-[10px] transition-transform" :class="{ 'rotate-180': open }"></i>
+                            <i class="fa-solid fa-chevron-down text-[9px] transition-transform" :class="{ 'rotate-180': open }"></i>
                         </button>
                         <div x-show="open" x-cloak
                              class="absolute left-0 mt-2 w-60 rounded-xl bg-slate-900 border border-slate-800 shadow-2xl py-2 z-50 text-sm">
@@ -182,7 +256,7 @@
                     <!-- Customers & Lending -->
                     @if(auth()->user()->hasPermission('manage_customers'))
                     <a href="{{ route('customers.index') }}" 
-                       class="px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 {{ request()->routeIs('customers.*') ? 'bg-slate-800 text-emerald-400' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
+                       class="px-2 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 {{ request()->routeIs('customers.*') ? 'bg-slate-800 text-emerald-400' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
                         <i class="fa-solid fa-users"></i>
                         <span>Customers</span>
                     </a>
@@ -191,7 +265,7 @@
                     <!-- Suppliers & AP -->
                     @if(auth()->user()->hasPermission('manage_suppliers'))
                     <a href="{{ route('suppliers.index') }}" 
-                       class="px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 {{ request()->routeIs('suppliers.*') ? 'bg-slate-800 text-emerald-400' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
+                       class="px-2 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 {{ request()->routeIs('suppliers.*') ? 'bg-slate-800 text-emerald-400' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
                         <i class="fa-solid fa-building-wheat"></i>
                         <span>Suppliers</span>
                     </a>
@@ -201,10 +275,10 @@
                     @if(auth()->user()->hasPermission('manage_customer_returns') || auth()->user()->hasPermission('manage_supplier_returns'))
                     <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                         <button @click="open = !open" 
-                                class="px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 {{ request()->routeIs('returns.*') ? 'bg-slate-800 text-emerald-400' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
+                                class="px-2 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1 cursor-pointer {{ request()->routeIs('returns.*') ? 'bg-slate-800 text-emerald-400' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
                             <i class="fa-solid fa-rotate-left text-amber-400"></i>
                             <span>Returns</span>
-                            <i class="fa-solid fa-chevron-down text-[10px] transition-transform" :class="{ 'rotate-180': open }"></i>
+                            <i class="fa-solid fa-chevron-down text-[9px] transition-transform" :class="{ 'rotate-180': open }"></i>
                         </button>
                         <div x-show="open" x-cloak
                              class="absolute left-0 mt-2 w-64 rounded-xl bg-slate-900 border border-slate-800 shadow-2xl py-2 z-50 text-sm">
@@ -229,10 +303,10 @@
                     <!-- Reports Hub -->
                     <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                         <button @click="open = !open" 
-                                class="px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 {{ request()->routeIs('reports.*') ? 'bg-slate-800 text-emerald-400' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
+                                class="px-2 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1 cursor-pointer {{ request()->routeIs('reports.*') ? 'bg-slate-800 text-emerald-400' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
                             <i class="fa-solid fa-chart-line text-emerald-400"></i>
                             <span>Reports</span>
-                            <i class="fa-solid fa-chevron-down text-[10px] transition-transform" :class="{ 'rotate-180': open }"></i>
+                            <i class="fa-solid fa-chevron-down text-[9px] transition-transform" :class="{ 'rotate-180': open }"></i>
                         </button>
                         <div x-show="open" x-cloak
                              class="absolute right-0 mt-2 w-72 rounded-xl bg-slate-900 border border-slate-800 shadow-2xl py-2 z-50 text-sm max-h-[85vh] overflow-y-auto divide-y divide-slate-800">
@@ -302,9 +376,9 @@
                     <!-- Pharmacy Admin: Staff & Role Permissions -->
                     @if(auth()->user()->isAdmin())
                     <a href="{{ route('staff.index') }}"
-                       class="px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 {{ request()->routeIs('staff.*') ? 'bg-purple-600 text-white shadow-sm' : 'text-purple-300 hover:text-white hover:bg-slate-800' }}">
+                       class="px-2 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 {{ request()->routeIs('staff.*') ? 'bg-purple-600 text-white shadow-sm' : 'text-purple-300 hover:text-white hover:bg-slate-800' }}">
                         <i class="fa-solid fa-user-gear"></i>
-                        <span>Staff & Permissions</span>
+                        <span>Staff & Roles</span>
                     </a>
                     @endif
                     @endif
@@ -365,12 +439,16 @@
     @if(session('success') || session('error') || (isset($errors) && $errors->any()))
     <div class="no-print max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-3">
         @if(session('success'))
-        <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 text-sm text-emerald-800 flex items-center justify-between shadow-sm" x-data="{ show: true }" x-show="show">
+        <div class="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs sm:text-sm text-emerald-800 flex items-center justify-between gap-3 shadow-xs"
+             x-data="{ show: true }"
+             x-init="setTimeout(() => show = false, 4500)"
+             x-show="show"
+             x-transition>
             <div class="flex items-center gap-2.5">
                 <i class="fa-solid fa-circle-check text-emerald-600 text-base"></i>
-                <span class="font-medium">{{ session('success') }}</span>
+                <span class="font-semibold">{{ session('success') }}</span>
             </div>
-            <button @click="show = false" class="text-emerald-600 hover:text-emerald-900">&times;</button>
+            <button type="button" @click="show = false" class="w-6 h-6 rounded-lg hover:bg-emerald-100 text-emerald-600 hover:text-emerald-900 flex items-center justify-center font-bold cursor-pointer shrink-0">&times;</button>
         </div>
         @endif
 

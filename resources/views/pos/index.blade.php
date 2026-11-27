@@ -60,7 +60,7 @@
     <div class="flex-1 grid grid-cols-12 gap-2 min-h-0">
 
         <!-- LEFT PANEL: Search, Filter & Medicine Grid -->
-        <div :class="wideBilling ? 'lg:col-span-5' : 'lg:col-span-6'"
+        <div :class="wideBilling ? 'lg:col-span-4' : 'lg:col-span-5'"
              class="col-span-12 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col overflow-hidden transition-all">
             
             <!-- Barcode & Search Controls -->
@@ -147,7 +147,7 @@
                 </template>
 
                 <!-- Grid of Medicines -->
-                <div :class="wideBilling ? 'grid-cols-2' : 'grid-cols-2 xl:grid-cols-3'" class="grid gap-2">
+                <div :class="wideBilling ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-2'" class="grid gap-2">
                     <template x-for="product in products" :key="product.id">
                         <div @click="addToCart(product)"
                              class="group relative bg-white hover:bg-emerald-50/40 rounded-xl border border-slate-200 hover:border-emerald-400 p-2 flex flex-col justify-between cursor-pointer transition-all shadow-xs hover:shadow-md select-none">
@@ -248,7 +248,7 @@
         </div>
 
         <!-- RIGHT PANEL: Live Checkout Cart & Billing Register (Expanded Space) -->
-        <div :class="wideBilling ? 'lg:col-span-7' : 'lg:col-span-6'"
+        <div :class="wideBilling ? 'lg:col-span-8' : 'lg:col-span-7'"
              class="col-span-12 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col overflow-hidden transition-all"
              x-data="{ rxOpen: false }">
             
@@ -348,7 +348,7 @@
                                         <h5 class="font-bold text-slate-800 text-xs truncate" x-text="item.brand_name"></h5>
                                         <span class="text-[9px] bg-slate-200 text-slate-700 px-1 py-0.2 rounded font-mono shrink-0" x-text="item.item_type"></span>
                                     </div>
-                                    <div class="text-[10px] text-slate-500 font-mono mt-0.5 flex items-center flex-wrap gap-1.5">
+                                    <div class="text-[11px] text-slate-500 font-mono mt-1 flex items-center flex-wrap gap-2">
                                         <span class="font-semibold text-slate-700 inline-flex items-center gap-1">
                                             <span>Rs.</span>
                                             <input type="number"
@@ -357,7 +357,7 @@
                                                    :value="getItemActiveUnitPrice(item)"
                                                    @input="updateItemCustomPrice(index, $event.target.value)"
                                                    title="Adjust selling price for this transaction"
-                                                   class="w-16 h-5 px-1 bg-white border border-slate-300 rounded text-[11px] font-bold font-mono text-emerald-700 focus:outline-none focus:ring-1 focus:ring-emerald-500">
+                                                   class="w-20 h-6 px-1.5 bg-white border border-slate-300 rounded-md text-xs font-bold font-mono text-emerald-700 focus:outline-none focus:ring-1 focus:ring-emerald-500">
                                             <span>/<span x-text="item.sell_unit === 'pack' ? ('Pack of ' + item.units_per_pack) : (item.base_uom || 'Unit')"></span></span>
                                         </span>
                                         <template x-if="item.sell_unit === 'pack'">
@@ -410,31 +410,31 @@
                                 </template>
 
                                 <!-- Quantity Adjuster -->
-                                <div class="flex items-center space-x-1 shrink-0">
+                                <div class="flex items-center space-x-1.5 shrink-0">
                                     <button type="button" 
                                             @click="decreaseQty(index)" 
-                                            class="w-6 h-6 rounded-lg bg-white border border-slate-300 hover:bg-slate-200 flex items-center justify-center text-slate-700 font-bold transition-colors">
+                                            class="w-7 h-7 rounded-lg bg-white border border-slate-300 hover:bg-slate-200 flex items-center justify-center text-slate-700 font-bold transition-colors cursor-pointer">
                                         -
                                     </button>
                                     <input type="number" 
                                            min="1" 
                                            x-model.number="item.quantity"
                                            @input="validateItemQty(index)"
-                                           class="w-11 h-6 text-center text-xs font-bold font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500">
+                                           class="w-14 h-7 text-center text-xs font-bold font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500">
                                     <button type="button" 
                                             @click="increaseQty(index)" 
-                                            class="w-6 h-6 rounded-lg bg-white border border-slate-300 hover:bg-slate-200 flex items-center justify-center text-slate-700 font-bold transition-colors">
+                                            class="w-7 h-7 rounded-lg bg-white border border-slate-300 hover:bg-slate-200 flex items-center justify-center text-slate-700 font-bold transition-colors cursor-pointer">
                                         +
                                     </button>
                                 </div>
 
                                 <!-- Line Subtotal & Remove -->
-                                <div class="w-24 text-right flex items-center justify-end gap-1.5 shrink-0">
-                                    <div class="font-bold font-mono text-xs text-slate-900" x-text="'Rs. ' + (item.quantity * getItemActiveUnitPrice(item)).toFixed(2)"></div>
+                                <div class="min-w-[100px] text-right flex items-center justify-end gap-2 shrink-0">
+                                    <div class="font-bold font-mono text-xs sm:text-sm text-slate-900" x-text="'Rs. ' + (item.quantity * getItemActiveUnitPrice(item)).toFixed(2)"></div>
                                     <button type="button" 
                                             @click="removeFromCart(index)" 
                                             title="Remove Item"
-                                            class="text-[11px] text-rose-400 hover:text-rose-600 transition-colors p-0.5">
+                                            class="text-xs text-rose-400 hover:text-rose-600 transition-colors p-1 cursor-pointer">
                                         <i class="fa-solid fa-trash-can"></i>
                                     </button>
                                 </div>
@@ -445,107 +445,113 @@
 
             </div>
 
-            <!-- Compact Financial Calculation & Checkout Box -->
-            <div class="px-3 py-2 bg-slate-900 text-white rounded-t-2xl shadow-xl space-y-1.5 shrink-0">
+            <!-- Spacious Financial Calculation & Checkout Box -->
+            <div class="px-4 py-3 bg-slate-900 text-white rounded-t-2xl shadow-xl space-y-2.5 shrink-0 border-t border-slate-800">
                 
-                <!-- Top Summary Row: Subtotal + Discount on Left, Grand Total on Right -->
-                <div class="flex items-center justify-between gap-3 pb-1.5 border-b border-slate-800">
-                    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-                        <div class="text-slate-300">
-                            <span class="text-slate-400">Subtotal (<span x-text="cart.length"></span>):</span>
-                            <span class="font-mono font-semibold text-white ml-1" x-text="'Rs. ' + subtotal.toFixed(2)"></span>
-                        </div>
+                <!-- Row 1: Subtotal + Spacious Discount Input on Left, Grand Total on Right -->
+                <div class="grid grid-cols-12 gap-3 items-center pb-2.5 border-b border-slate-800">
+                    <div class="col-span-4 sm:col-span-3">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                            Subtotal (<span class="text-emerald-400" x-text="cart.length"></span> items)
+                        </span>
+                        <span class="font-mono font-bold text-sm sm:text-base text-white mt-0.5 block" x-text="'Rs. ' + subtotal.toFixed(2)"></span>
+                    </div>
 
-                        <div class="flex items-center gap-1.5 text-slate-300">
-                            <span class="text-slate-400">Disc:</span>
-                            <input type="number" step="0.5" x-model.number="discountAmount" 
+                    <div class="col-span-4 sm:col-span-4">
+                        <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+                            Bill Discount (Rs.)
+                        </label>
+                        <div class="relative flex items-center">
+                            <span class="absolute left-2.5 text-[11px] font-mono text-slate-400 pointer-events-none">Rs.</span>
+                            <input type="number" step="0.5" x-model.number="discountAmount"
+                                   placeholder="0.00"
                                    title="Positive for discount, or negative (e.g. -2) to round up bill"
-                                   class="w-16 h-5 px-1.5 bg-slate-800 text-[11px] text-right rounded border border-slate-700 font-mono text-emerald-400 focus:outline-none focus:border-emerald-500">
-                            <span class="font-mono text-[11px]"
-                                  :class="(parseFloat(discountAmount) || 0) < 0 ? 'text-amber-400' : 'text-emerald-400'"
-                                  x-text="((parseFloat(discountAmount) || 0) < 0 ? '(+' + Math.abs(parseFloat(discountAmount) || 0).toFixed(2) + ')' : '')"></span>
+                                   class="w-full h-8 pl-8 pr-2.5 bg-slate-800 text-xs sm:text-sm font-bold text-right rounded-xl border border-slate-700 font-mono text-amber-300 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
                         </div>
                     </div>
 
-                    <div class="text-right shrink-0 flex items-baseline gap-2">
-                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Grand Total</span>
-                        <span class="text-xl font-black font-display text-emerald-400 tracking-tight font-mono" 
+                    <div class="col-span-4 sm:col-span-5 text-right">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Grand Total</span>
+                        <span class="text-xl sm:text-2xl font-black font-display text-emerald-400 tracking-tight font-mono leading-tight block" 
                               x-text="'Rs. ' + grandTotal.toFixed(2)">
                         </span>
                     </div>
                 </div>
 
-                <!-- Payment Modes (Compact Horizontal Pills) & Cash Tendered Inline -->
-                <div class="grid grid-cols-12 gap-1.5 items-center">
-                    <div :class="paymentType === 'cash' ? 'col-span-7' : 'col-span-12'" class="grid grid-cols-4 gap-1">
-                        <button type="button" 
-                                @click="paymentType = 'cash'"
-                                :class="paymentType === 'cash' ? 'bg-emerald-600 text-white font-bold ring-1 ring-emerald-400' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'"
-                                class="py-1.5 px-2 rounded-lg text-[11px] flex items-center justify-center gap-1 transition-all">
-                            <i class="fa-solid fa-money-bill-wave text-[10px]"></i>
-                            <span>Cash</span>
-                        </button>
-
-                        <button type="button" 
-                                @click="paymentType = 'card'"
-                                :class="paymentType === 'card' ? 'bg-sky-600 text-white font-bold ring-1 ring-sky-400' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'"
-                                class="py-1.5 px-2 rounded-lg text-[11px] flex items-center justify-center gap-1 transition-all">
-                            <i class="fa-solid fa-credit-card text-[10px]"></i>
-                            <span>Card</span>
-                        </button>
-
-                        <button type="button" 
-                                @click="paymentType = 'qr'"
-                                :class="paymentType === 'qr' ? 'bg-teal-600 text-white font-bold ring-1 ring-teal-400' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'"
-                                class="py-1.5 px-2 rounded-lg text-[11px] flex items-center justify-center gap-1 transition-all">
-                            <i class="fa-solid fa-qrcode text-[10px]"></i>
-                            <span>LankaQR</span>
-                        </button>
-
-                        <button type="button" 
-                                @click="selectLendingMode()"
-                                :class="paymentType === 'credit_lending' ? 'bg-purple-600 text-white font-bold ring-1 ring-purple-400' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'"
-                                class="py-1.5 px-2 rounded-lg text-[11px] flex items-center justify-center gap-1 transition-all">
-                            <i class="fa-solid fa-handshake text-[10px]"></i>
-                            <span>Lending</span>
-                        </button>
+                <!-- Row 2: Payment Option Dropdown + Spacious Cash Received & Change / Status Bar -->
+                <div class="grid grid-cols-12 gap-3 items-center bg-slate-800/90 px-3.5 py-2.5 rounded-2xl border border-slate-700">
+                    <!-- Payment Option Dropdown (Col 4) -->
+                    <div :class="paymentType === 'cash' ? 'col-span-4' : 'col-span-6'">
+                        <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+                            Payment Option
+                        </label>
+                        <select x-model="paymentType"
+                                @change="onPaymentModeChange()"
+                                class="w-full h-9 px-3 bg-slate-950 border border-slate-600 rounded-xl text-white font-bold text-xs sm:text-sm focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/40 cursor-pointer">
+                            <option value="cash">💵 Cash Payment</option>
+                            <option value="card">💳 Card Terminal</option>
+                            <option value="qr">📱 LankaQR</option>
+                            <option value="credit_lending">🤝 Credit / Lending</option>
+                        </select>
                     </div>
 
-                    <!-- Compact Inline Cash Tendered & Change (Shown in Cash Mode) -->
+                    <!-- Cash Received Input & Change Return (Shown when Cash is selected - Col 8) -->
                     <template x-if="paymentType === 'cash'">
-                        <div class="col-span-5 flex items-center justify-between gap-1.5 bg-slate-800/90 px-2 py-1 rounded-lg border border-slate-700/80 text-[11px]">
-                            <div class="flex items-center gap-1 flex-1 min-w-0">
-                                <span class="text-[9px] text-slate-400 uppercase font-bold shrink-0">Cash:</span>
-                                <input type="number" 
-                                       min="0" 
-                                       x-model.number="tenderedAmount" 
-                                       placeholder="0.00"
-                                       class="w-full px-1.5 py-0.5 bg-slate-900 border border-slate-700 rounded text-emerald-400 font-mono font-bold text-xs focus:outline-none focus:border-emerald-500">
+                        <div class="col-span-8 grid grid-cols-12 gap-3 items-center">
+                            <div class="col-span-7">
+                                <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+                                    Cash Received (Rs.)
+                                </label>
+                                <div class="relative">
+                                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-slate-400 pointer-events-none">Rs.</span>
+                                    <input type="number" 
+                                           min="0"
+                                           step="0.01"
+                                           x-model.number="tenderedAmount" 
+                                           :placeholder="grandTotal.toFixed(2)"
+                                           class="w-full h-9 pl-9 pr-3 bg-slate-950 border border-slate-600 rounded-xl text-emerald-400 font-mono font-black text-sm sm:text-base text-right focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/40">
+                                </div>
                             </div>
-                            <div class="text-right shrink-0">
-                                <span class="text-[9px] text-slate-400 uppercase font-bold block leading-none">Change</span>
-                                <span class="text-xs font-bold font-mono" 
-                                      :class="changeReturn >= 0 ? 'text-teal-400' : 'text-rose-400'"
-                                      x-text="changeReturn.toFixed(2)">
+
+                            <div class="col-span-5 text-right pl-2 border-l border-slate-700">
+                                <span class="text-[10px] uppercase font-bold tracking-wider block"
+                                      :class="(selectedCustomer && tenderedAmount !== '' && changeReturn < 0) ? 'text-amber-300' : 'text-slate-400'"
+                                      x-text="(selectedCustomer && tenderedAmount !== '' && changeReturn < 0) ? 'Added to Credit' : 'Change Return'"></span>
+                                <span class="text-base sm:text-lg font-black font-mono leading-tight block mt-0.5" 
+                                      :class="changeReturn >= 0 ? 'text-teal-400' : (selectedCustomer ? 'text-amber-400' : 'text-rose-400')"
+                                      x-text="'Rs. ' + (tenderedAmount === '' || tenderedAmount === null ? '0.00' : Math.abs(changeReturn).toFixed(2))">
                                 </span>
                             </div>
                         </div>
                     </template>
+
+                    <!-- Non-Cash Payment Summary (Shown when Card, QR, or Credit/Lending is selected - Col 6) -->
+                    <template x-if="paymentType !== 'cash'">
+                        <div class="col-span-6 text-right pl-3 border-l border-slate-700">
+                            <span class="text-[10px] uppercase font-bold tracking-wider block"
+                                  :class="paymentType === 'credit_lending' ? 'text-purple-300' : 'text-sky-300'"
+                                  x-text="paymentType === 'credit_lending' ? 'Billed to Customer Credit' : 'Exact Electronic Settlement'"></span>
+                            <span class="text-base sm:text-lg font-black font-mono leading-tight block mt-0.5"
+                                  :class="paymentType === 'credit_lending' ? 'text-purple-400' : 'text-sky-400'"
+                                  x-text="'Rs. ' + grandTotal.toFixed(2)">
+                            </span>
+                        </div>
+                    </template>
                 </div>
 
-                <!-- Action Buttons (Charge & Void) -->
-                <div class="grid grid-cols-12 gap-2 pt-0.5">
+                <!-- Row 4: Action Buttons (Void & Pay / Print Bill) -->
+                <div class="grid grid-cols-12 gap-2.5 pt-0.5">
                     <button type="button" 
                             @click="clearCart()" 
-                            class="col-span-3 py-2 rounded-xl bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-rose-300 text-xs font-semibold flex items-center justify-center gap-1 transition-colors">
-                        <i class="fa-solid fa-ban text-[10px]"></i>
+                            class="col-span-3 py-2.5 rounded-xl bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-rose-200 border border-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+                        <i class="fa-solid fa-ban text-xs"></i>
                         <span>Void [Esc]</span>
                     </button>
 
                     <button type="button" 
                             @click="submitCheckout()"
                             :disabled="cart.length === 0 || isProcessing"
-                            class="col-span-9 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 disabled:opacity-50 text-white font-bold text-xs tracking-wide flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/40 transition-all cursor-pointer">
+                            class="col-span-9 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 disabled:opacity-50 text-white font-extrabold text-xs sm:text-sm tracking-wide flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/40 transition-all cursor-pointer">
                         <template x-if="isProcessing">
                             <i class="fa-solid fa-circle-notch fa-spin text-sm"></i>
                         </template>
@@ -599,21 +605,35 @@
                     </div>
                 </div>
 
+                @php
+                    $posUoms = $uoms ?? \App\Models\TenantRolePermission::getMasterUomsForTenant(auth()->user()->tenant_id ?? null);
+                @endphp
                 <div class="grid grid-cols-4 gap-2">
                     <div>
                         <label class="block font-semibold text-slate-700 mb-1">Item Type</label>
-                        <select x-model="quickForm.item_type" class="w-full px-2 py-1.5 border rounded-lg">
+                        <select x-model="quickForm.item_type"
+                                @change="const m = {'tablet':'Tablet','capsule':'Capsule','syrup':'Bottle','injection':'Vial','inhaler':'Inhaler','cream':'Tube','drops':'Drop','plaster_surgical':'Meter','powder_sachet':'Sachet','device':'Piece','general':'Unit'}; if(m[quickForm.item_type]) quickForm.base_uom = m[quickForm.item_type];"
+                                class="w-full px-2 py-1.5 border rounded-lg">
                             <option value="tablet">Tablet</option>
                             <option value="capsule">Capsule</option>
                             <option value="syrup">Syrup</option>
                             <option value="injection">Injection</option>
                             <option value="inhaler">Inhaler</option>
                             <option value="cream">Cream</option>
+                            <option value="drops">Drops</option>
+                            <option value="plaster_surgical">Plaster / Surgical</option>
+                            <option value="powder_sachet">Sachet / Powder</option>
+                            <option value="device">Medical Device</option>
+                            <option value="general">General / OTC</option>
                         </select>
                     </div>
                     <div>
-                        <label class="block font-semibold text-slate-700 mb-1">Base UOM</label>
-                        <input type="text" x-model="quickForm.base_uom" placeholder="Tablet/Bottle" class="w-full px-2 py-1.5 border rounded-lg">
+                        <label class="block font-semibold text-slate-700 mb-1">Base UOM *</label>
+                        <select x-model="quickForm.base_uom" class="w-full px-2 py-1.5 border rounded-lg font-bold text-slate-800">
+                            @foreach($posUoms as $u)
+                            <option value="{{ $u['name'] }}">{{ $u['name'] }}</option>
+                            @endforeach
+                        </select>
                     </div>
                     <div>
                         <label class="block font-semibold text-slate-700 mb-1">Units / Pack</label>
@@ -1007,9 +1027,24 @@ function posTerminal() {
         onCustomerChange() {
             if (!this.selectedCustomerId) {
                 this.selectedCustomer = null;
+                if (this.paymentType === 'credit_lending') {
+                    this.paymentType = 'cash';
+                }
                 return;
             }
             this.selectedCustomer = this.customersList.find(c => c.id == this.selectedCustomerId) || null;
+        },
+
+        onPaymentModeChange() {
+            if (this.paymentType === 'credit_lending' && !this.selectedCustomerId) {
+                this.paymentType = 'cash';
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Customer Required',
+                    text: 'Please select a registered customer to bill as Credit / Lending.',
+                    confirmButtonColor: '#059669'
+                });
+            }
         },
 
         selectLendingMode() {

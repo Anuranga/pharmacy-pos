@@ -8,17 +8,21 @@
          addStaffModal: false,
          editStaffModal: false,
          passwordModal: false,
+         editTenantModal: false,
          selectedUser: { id: null, name: '', email: '', phone: '', role_name: 'cashier', status: 'active' }
      }">
 
     <!-- Header Banner -->
     <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300">
-                    <i class="fa-solid fa-store mr-1"></i> Tenant: {{ auth()->user()->tenant->name ?? 'Main Pharmacy' }}
+                    <i class="fa-solid fa-store mr-1"></i> Pharmacy Shop: {{ auth()->user()->tenant->name ?? 'Main Pharmacy' }}
                 </span>
                 <span class="text-xs font-mono text-slate-400">Code: {{ auth()->user()->tenant->code ?? 'PHARMA-001' }}</span>
+                @if(auth()->user()->tenant?->phone)
+                <span class="text-xs font-mono text-slate-500">&bull; {{ auth()->user()->tenant->phone }}</span>
+                @endif
             </div>
             <h1 class="text-2xl font-extrabold font-display text-slate-900 tracking-tight mt-1 flex items-center gap-2">
                 <i class="fa-solid fa-user-gear text-emerald-600"></i>
@@ -29,12 +33,20 @@
             </p>
         </div>
 
-        <button type="button"
-                @click="addStaffModal = true"
-                class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm flex items-center gap-2 transition-all cursor-pointer shrink-0">
-            <i class="fa-solid fa-user-plus"></i>
-            <span>+ Add Manager / Cashier / Staff</span>
-        </button>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button"
+                    @click="editTenantModal = true"
+                    class="px-4 py-2.5 rounded-xl bg-purple-50 hover:bg-purple-600 text-purple-700 hover:text-white border border-purple-200 text-xs font-bold shadow-2xs flex items-center gap-2 transition-all cursor-pointer">
+                <i class="fa-solid fa-store"></i>
+                <span>Edit Pharmacy Name & Profile</span>
+            </button>
+            <button type="button"
+                    @click="addStaffModal = true"
+                    class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm flex items-center gap-2 transition-all cursor-pointer">
+                <i class="fa-solid fa-user-plus"></i>
+                <span>+ Add Manager / Cashier / Staff</span>
+            </button>
+        </div>
     </div>
 
     <!-- SECTION 1: Pharmacy Staff Roster (Managers, Cashiers, Staff) -->
@@ -45,7 +57,7 @@
                     <i class="fa-solid fa-users text-emerald-600"></i>
                     <span>1. Pharmacy Team Accounts ({{ $staffMembers->count() }})</span>
                 </h2>
-                <p class="text-[11px] text-slate-500">All users listed below belong exclusively to <strong>{{ auth()->user()->tenant->name ?? 'your pharmacy' }}</strong>.</p>
+                <p class="ui-subheading text-[11px] text-slate-500">All users listed below belong exclusively to <strong>{{ auth()->user()->tenant->name ?? 'your pharmacy' }}</strong>.</p>
             </div>
         </div>
 
@@ -423,6 +435,57 @@
             </form>
         </div>
     </div>
+
+    <!-- MODAL 4: Change Pharmacy Name, Phone & Address -->
+    @if(auth()->user()->tenant)
+    <div x-show="editTenantModal" x-cloak
+         class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200" @click.outside="editTenantModal = false">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h3 class="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-store text-purple-600"></i>
+                    <span>Change Pharmacy Name & Shop Profile</span>
+                </h3>
+                <button @click="editTenantModal = false" class="text-slate-400 hover:text-slate-600 text-lg cursor-pointer">&times;</button>
+            </div>
+
+            <form method="POST" action="{{ route('staff.tenant.update') }}" class="space-y-3.5 mt-4 text-xs">
+                @csrf
+                @method('PUT')
+
+                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+                    <span class="text-slate-500">Isolated Shop Tenant Code:</span>
+                    <strong class="font-mono text-emerald-700">{{ auth()->user()->tenant->code }}</strong>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Pharmacy Shop Name *</label>
+                    <input type="text" name="name" required value="{{ auth()->user()->tenant->name }}"
+                           class="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Pharmacy Contact Phone</label>
+                    <input type="text" name="phone" value="{{ auth()->user()->tenant->phone }}"
+                           placeholder="+94 11 234 5678"
+                           class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Pharmacy Address (Shown on Thermal Receipts)</label>
+                    <input type="text" name="address" value="{{ auth()->user()->tenant->address }}"
+                           placeholder="No. 45, Main Street..."
+                           class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button type="button" @click="editTenantModal = false" class="px-4 py-2 border rounded-xl text-slate-600 cursor-pointer">Cancel</button>
+                    <button type="submit" class="px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-xl shadow-sm cursor-pointer">Update Pharmacy Profile</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    @endif
 
 </div>
 
