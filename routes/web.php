@@ -25,7 +25,6 @@ Route::post('/login', [AuthController::class, 'login']);
 Route::get('/register-pharmacy', [AuthController::class, 'showRegisterPharmacy'])->name('register.pharmacy');
 Route::post('/register-pharmacy', [AuthController::class, 'registerPharmacy'])->name('register.pharmacy.submit');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
-Route::get('/auth/switch/{user}', [AuthController::class, 'switchUser'])->name('auth.switch');
 
 Route::middleware(['auth'])->group(function () {
     Route::get('/', function () {

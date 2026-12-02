@@ -384,7 +384,7 @@
                     @endif
                 </nav>
 
-                <!-- User, Role Switcher & Prominent Logout -->
+                <!-- User Profile & Prominent Logout -->
                 <div class="flex items-center space-x-2 shrink-0">
                     <!-- User Profile & Shift -->
                     <div class="flex items-center space-x-2 bg-slate-800/80 px-2.5 py-1 rounded-xl border border-slate-700/80">
@@ -394,30 +394,6 @@
                         <div class="text-left hidden xl:block">
                             <div class="text-xs font-semibold text-white leading-tight truncate max-w-[110px]">{{ auth()->user()->name }}</div>
                             <div class="text-[9px] text-emerald-400 uppercase tracking-wider font-mono font-medium">{{ auth()->user()->role->label }}</div>
-                        </div>
-
-                        <!-- 1-Click Role Switcher Dropdown (Scoped to Active Tenant) -->
-                        <div class="relative" x-data="{ open: false }" @click.outside="open = false">
-                            <button @click="open = !open" title="Switch Role / Staff Account"
-                                    class="text-slate-400 hover:text-white p-1 rounded transition-colors text-xs">
-                                <i class="fa-solid fa-repeat"></i>
-                            </button>
-                            <div x-show="open" x-cloak
-                                 class="absolute right-0 mt-2 w-64 rounded-xl bg-slate-900 border border-slate-800 shadow-2xl p-2 z-50 text-xs">
-                                <div class="px-2 py-1 font-semibold text-slate-400 uppercase tracking-wider text-[10px]">Switch Shop User</div>
-                                @php
-                                    $switchUsers = auth()->user()->isSuperAdmin()
-                                        ? \App\Models\User::with('role')->whereNotNull('tenant_id')->limit(15)->get()
-                                        : \App\Models\User::with('role')->where('tenant_id', auth()->user()->tenant_id)->get();
-                                @endphp
-                                @foreach($switchUsers as $u)
-                                <a href="{{ route('auth.switch', $u->id) }}" 
-                                   class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-800 text-slate-200 transition-colors {{ auth()->id() == $u->id ? 'bg-slate-800/80 text-emerald-400 font-semibold' : '' }}">
-                                    <span>{{ $u->name }}</span>
-                                    <span class="text-[10px] font-mono px-1.5 py-0.5 rounded {{ $u->isAdmin() ? 'bg-purple-900/50 text-purple-300' : 'bg-emerald-900/50 text-emerald-300' }}">{{ $u->role->name ?? 'staff' }}</span>
-                                </a>
-                                @endforeach
-                            </div>
                         </div>
 
                         <!-- Prominent Logout Button -->

@@ -156,14 +156,6 @@
                                         title="Edit Tenant & Reset Admin Password">
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
-
-                                @if($adm && $t->is_active)
-                                <a href="{{ route('auth.switch', $adm->id) }}"
-                                   class="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 text-xs font-bold transition-colors"
-                                   title="Enter this Pharmacy Tenant as Admin">
-                                    <i class="fa-solid fa-arrow-right-to-bracket"></i> Enter Shop
-                                </a>
-                                @endif
                             </div>
                         </td>
                     </tr>

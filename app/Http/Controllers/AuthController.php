@@ -174,31 +174,6 @@ class AuthController extends Controller
             ->with('success', "Welcome! Pharmacy '{$user->tenant->name}' and your Admin account have been created.");
     }
 
-    /**
-     * Quick switch between demo roles (scoped to the current tenant, or Super Admin).
-     */
-    public function switchUser(User $user)
-    {
-        $current = Auth::user();
-        if ($current && !$current->isSuperAdmin() && $user->tenant_id !== $current->tenant_id && !$user->isSuperAdmin()) {
-            abort(403, 'Cannot switch to a user from another pharmacy tenant.');
-        }
-
-        if (!$user->isSuperAdmin() && $user->tenant && !$user->tenant->is_active) {
-            return back()->with('error', "Cannot switch: Tenant '{$user->tenant->name}' is disabled.");
-        }
-
-        Auth::login($user);
-
-        if ($user->isSuperAdmin()) {
-            return redirect()->route('super-admin.tenants.index')
-                ->with('success', "Switched to System Super Administrator.");
-        }
-
-        return redirect()->route('dashboard')
-            ->with('success', "Logged in as {$user->name} ({$user->role->label} - {$user->tenant?->name})");
-    }
-
     public function logout(Request $request)
     {
         Auth::logout();
