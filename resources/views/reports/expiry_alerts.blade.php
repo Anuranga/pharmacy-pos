@@ -63,9 +63,20 @@
 
     </div>
 
-    <!-- Filter Toggle Bar -->
-    <div class="flex items-center justify-between text-xs">
-        <span class="font-bold text-slate-700">Displaying Alert Batches:</span>
+    <!-- Filter Toggle & Order Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="font-bold text-slate-700">Displaying Alert Batches:</span>
+            @include('reports.partials.sort_control', [
+                'defaultSort' => 'expiry',
+                'defaultDir' => 'asc',
+                'options' => [
+                    'expiry' => 'Expiry Date',
+                    'name' => 'Drug Name',
+                    'stock' => 'Stock Qty',
+                ],
+            ])
+        </div>
         <div class="flex items-center gap-2">
             <a href="{{ route('reports.expiry-alerts', ['filter' => 'all_alerts']) }}" 
                class="px-3 py-1.5 rounded-xl border text-xs font-semibold {{ $filter === 'all_alerts' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-300' }}">

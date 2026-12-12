@@ -59,9 +59,11 @@ class MasterDataController extends Controller
      */
     public function createProduct()
     {
+        $tenantId = Auth::user()?->tenant_id;
         $categories = Category::all();
-        $uoms = TenantRolePermission::getMasterUomsForTenant(Auth::user()?->tenant_id);
-        return view('master.product_create', compact('categories', 'uoms'));
+        $uoms = TenantRolePermission::getMasterUomsForTenant($tenantId);
+        $nextSku = Product::generateUniqueSku($tenantId);
+        return view('master.product_create', compact('categories', 'uoms', 'nextSku'));
     }
 
     /**
@@ -70,9 +72,12 @@ class MasterDataController extends Controller
     public function storeProduct(Request $request)
     {
         $tenantId = Auth::user()?->tenant_id;
+        $rawBarcode = trim((string) $request->input('barcode_sku', ''));
+        $request->merge(['barcode_sku' => $rawBarcode === '' ? null : $rawBarcode]);
+
         $validated = $request->validate([
             'barcode_sku' => [
-                'required',
+                'nullable',
                 'string',
                 'max:100',
                 \Illuminate\Validation\Rule::unique('products', 'barcode_sku')->where(fn($q) => $q->where('tenant_id', $tenantId)),
@@ -104,6 +109,9 @@ class MasterDataController extends Controller
 
         TenantRolePermission::ensureUomExistsForTenant($tenantId, $validated['base_uom']);
 
+        // Always generate a unique immutable SKU server-side
+        $validated['sku'] = Product::generateUniqueSku($tenantId);
+
         $product = Product::create($validated);
 
         return redirect()->route('master.products.show', $product->id)
@@ -129,6 +137,14 @@ class MasterDataController extends Controller
      */
     public function editProduct(Product $product)
     {
+        // Safety fallback: if an existing legacy item somehow lacks an SKU, generate and persist one without altering timestamps
+        if (empty($product->sku)) {
+            $product->sku = Product::generateUniqueSku($product->tenant_id);
+            $product->timestamps = false;
+            $product->save();
+            $product->timestamps = true;
+        }
+
         $categories = Category::all();
         $uoms = TenantRolePermission::getMasterUomsForTenant(Auth::user()?->tenant_id);
         return view('master.product_edit', compact('product', 'categories', 'uoms'));
@@ -140,9 +156,12 @@ class MasterDataController extends Controller
     public function updateProduct(Request $request, Product $product)
     {
         $tenantId = Auth::user()?->tenant_id;
+        $rawBarcode = trim((string) $request->input('barcode_sku', ''));
+        $request->merge(['barcode_sku' => $rawBarcode === '' ? null : $rawBarcode]);
+
         $validated = $request->validate([
             'barcode_sku' => [
-                'required',
+                'nullable',
                 'string',
                 'max:100',
                 \Illuminate\Validation\Rule::unique('products', 'barcode_sku')->ignore($product->id)->where(fn($q) => $q->where('tenant_id', $tenantId)),

@@ -14,9 +14,20 @@
             <p class="ui-subheading text-xs text-slate-500 mt-1">Audit log of customer advance funds, deposit receipts, and unallocated credits.</p>
         </div>
 
-        <a href="{{ route('reports.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5">
-            <i class="fa-solid fa-arrow-left"></i> Reports Hub
-        </a>
+        <div class="flex flex-wrap items-center gap-3">
+            @include('reports.partials.sort_control', [
+                'defaultSort' => 'date',
+                'defaultDir' => 'desc',
+                'options' => [
+                    'date' => 'Payment Date',
+                    'name' => 'Customer Name',
+                    'amount' => 'Amount (Rs.)',
+                ],
+            ])
+            <a href="{{ route('reports.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5">
+                <i class="fa-solid fa-arrow-left"></i> Reports Hub
+            </a>
+        </div>
     </div>
 
     <!-- Summary Box -->

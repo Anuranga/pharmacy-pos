@@ -159,6 +159,7 @@ class POSController extends Controller
 
         return [
             'id' => $product->id,
+            'sku' => $product->sku,
             'barcode_sku' => $product->barcode_sku,
             'brand_name' => $product->brand_name,
             'generic_name' => $product->generic_name ?? 'N/A',
@@ -191,7 +192,10 @@ class POSController extends Controller
             return response()->json(['success' => false, 'message' => 'Barcode cannot be empty.'], 422);
         }
 
-        $product = Product::where('barcode_sku', $barcode)
+        $product = Product::where(function ($q) use ($barcode) {
+                $q->where('barcode_sku', $barcode)
+                  ->orWhere('sku', $barcode);
+            })
             ->with(['activeBatches', 'category'])
             ->first();
 
@@ -215,11 +219,14 @@ class POSController extends Controller
     public function quickStoreProduct(Request $request)
     {
         $tenantId = Auth::user()?->tenant_id;
+        $rawBarcode = trim((string) $request->input('barcode_sku', ''));
+        $request->merge(['barcode_sku' => $rawBarcode === '' ? null : $rawBarcode]);
+
         $validated = $request->validate([
             'brand_name' => 'required|string|max:150',
             'generic_name' => 'nullable|string|max:150',
             'barcode_sku' => [
-                'required',
+                'nullable',
                 'string',
                 'max:100',
                 \Illuminate\Validation\Rule::unique('products', 'barcode_sku')->where(fn($q) => $q->where('tenant_id', $tenantId)),
@@ -243,7 +250,8 @@ class POSController extends Controller
             TenantRolePermission::ensureUomExistsForTenant($tenantId, $cleanUom);
 
             $product = Product::create([
-                'barcode_sku' => $validated['barcode_sku'],
+                'sku' => Product::generateUniqueSku($tenantId),
+                'barcode_sku' => $validated['barcode_sku'] ?? null,
                 'brand_name' => $validated['brand_name'],
                 'generic_name' => $validated['generic_name'] ?? null,
                 'dosage_strength' => $validated['dosage_strength'] ?? null,

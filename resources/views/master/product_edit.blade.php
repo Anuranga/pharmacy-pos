@@ -67,30 +67,62 @@
             @csrf
             @method('PUT')
 
-            <!-- Row 1: Barcode & Brand Name -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Row 1: Immutable Auto-Generated SKU, Editable Barcode & Readonly Timestamps -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block font-semibold text-slate-700 uppercase tracking-wider">SKU Code</label>
+                        <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 uppercase tracking-wider">
+                            <i class="fa-solid fa-lock mr-0.5"></i> Read-Only
+                        </span>
+                    </div>
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                            <i class="fa-solid fa-hashtag text-xs"></i>
+                        </div>
+                        <input type="text" value="{{ $product->sku }}" readonly tabindex="-1"
+                               class="w-full pl-8 pr-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl font-mono text-sm font-bold text-slate-600 cursor-not-allowed select-all">
+                    </div>
+                    <span class="text-[10px] text-slate-400 mt-0.5 block">Permanent unique system SKU (cannot be edited)</span>
+                </div>
+
                 <div>
                     <label class="block font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                        Barcode / SKU Code <span class="text-rose-500">*</span>
+                        Barcode (Scanner Code)
                     </label>
                     <div class="relative">
                         <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                             <i class="fa-solid fa-barcode text-sm"></i>
                         </div>
-                        <input type="text" name="barcode_sku" value="{{ old('barcode_sku', $product->barcode_sku) }}" required placeholder="e.g. 890123456789"
+                        <input type="text" name="barcode_sku" value="{{ old('barcode_sku', $product->barcode_sku) }}" placeholder="Scan or type barcode (optional)"
                                class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
                     </div>
-                    <span class="text-[10px] text-slate-400 mt-0.5 block">Unique identifier for scanner lookup</span>
+                    <span class="text-[10px] text-slate-400 mt-0.5 block">Manufacturer / box barcode for scanner lookup</span>
                 </div>
 
                 <div>
-                    <label class="block font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                        Brand Name (Commercial Name) <span class="text-rose-500">*</span>
-                    </label>
-                    <input type="text" name="brand_name" value="{{ old('brand_name', $product->brand_name) }}" required placeholder="e.g. Augmentin 625mg"
-                           class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
-                    <span class="text-[10px] text-slate-400 mt-0.5 block">Primary trade name displayed on POS search & thermal receipt</span>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block font-semibold text-slate-700 uppercase tracking-wider">Created Timestamp</label>
+                        <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 uppercase tracking-wider">
+                            <i class="fa-solid fa-clock mr-0.5"></i> System
+                        </span>
+                    </div>
+                    <input type="text" value="{{ $product->created_at ? $product->created_at->format('d M Y, h:i:s A') : '—' }}" readonly tabindex="-1"
+                           class="w-full px-3 py-2.5 bg-slate-100 border border-slate-200 rounded-xl font-mono text-xs font-semibold text-slate-600 cursor-not-allowed">
+                    <span class="text-[10px] text-slate-400 mt-0.5 block">
+                        Last updated: {{ $product->updated_at ? $product->updated_at->format('d M Y, h:i A') : '—' }}
+                    </span>
                 </div>
+            </div>
+
+            <!-- Row 1b: Brand Name -->
+            <div>
+                <label class="block font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                    Brand Name (Commercial Name) <span class="text-rose-500">*</span>
+                </label>
+                <input type="text" name="brand_name" value="{{ old('brand_name', $product->brand_name) }}" required placeholder="e.g. Augmentin 625mg"
+                       class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <span class="text-[10px] text-slate-400 mt-0.5 block">Primary trade name displayed on POS search & thermal receipt</span>
             </div>
 
             <!-- Row 2: Generic Name & Dosage Strength -->

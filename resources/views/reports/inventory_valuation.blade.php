@@ -47,9 +47,21 @@
 
     <!-- Batches Valuation Table -->
     <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden p-6 space-y-4">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="font-display font-bold text-base text-slate-900">Active Inventory Batches Valuation Roster</h3>
-            <span class="text-xs font-mono text-slate-400">Total Active Batches: {{ number_format($batches->total()) }}</span>
+            <div class="flex flex-wrap items-center gap-3">
+                @include('reports.partials.sort_control', [
+                    'defaultSort' => 'expiry',
+                    'defaultDir' => 'asc',
+                    'options' => [
+                        'expiry' => 'Expiry Date',
+                        'name' => 'Drug Name',
+                        'stock' => 'Stock Qty',
+                        'value' => 'Retail Value (Rs.)',
+                    ],
+                ])
+                <span class="text-xs font-mono text-slate-400">Total Active Batches: {{ number_format($batches->total()) }}</span>
+            </div>
         </div>
 
         <div class="overflow-x-auto">

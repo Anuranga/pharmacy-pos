@@ -585,8 +585,11 @@
             <form @submit.prevent="saveQuickProduct()" class="space-y-3 mt-3 text-xs">
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="block font-semibold text-slate-700 mb-1">Barcode / SKU *</label>
-                        <input type="text" x-model="quickForm.barcode_sku" required class="w-full px-2.5 py-1.5 border rounded-lg font-mono">
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block font-semibold text-slate-700">Barcode (Optional)</label>
+                            <span class="text-[9px] font-mono font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">SKU: Auto</span>
+                        </div>
+                        <input type="text" x-model="quickForm.barcode_sku" placeholder="Scan or leave blank" class="w-full px-2.5 py-1.5 border rounded-lg font-mono">
                     </div>
                     <div>
                         <label class="block font-semibold text-slate-700 mb-1">Brand Name *</label>

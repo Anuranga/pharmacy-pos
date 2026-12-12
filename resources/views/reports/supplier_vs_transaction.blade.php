@@ -14,9 +14,20 @@
             <p class="ui-subheading text-xs text-slate-500 mt-1">Cross-sectional analysis of GRN consignments, invoices, and disbursement payouts per supplier.</p>
         </div>
 
-        <a href="{{ route('reports.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5">
-            <i class="fa-solid fa-arrow-left"></i> Reports Hub
-        </a>
+        <div class="flex flex-wrap items-center gap-3">
+            @include('reports.partials.sort_control', [
+                'defaultSort' => 'date',
+                'defaultDir' => 'desc',
+                'options' => [
+                    'date' => 'Transaction Date',
+                    'supplier' => 'Supplier Name',
+                    'amount' => 'Amount (Rs.)',
+                ],
+            ])
+            <a href="{{ route('reports.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5">
+                <i class="fa-solid fa-arrow-left"></i> Reports Hub
+            </a>
+        </div>
     </div>
 
     <!-- Filter Form -->

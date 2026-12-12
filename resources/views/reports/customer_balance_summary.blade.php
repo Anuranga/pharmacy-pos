@@ -39,12 +39,24 @@
 
     <!-- Table -->
     <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden p-6 space-y-4">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="font-display font-bold text-sm text-slate-900">Consolidated Customer Ledger Summary</h3>
-            <a href="{{ route('reports.customer-balance-summary', ['filter' => request('filter') === 'debt_only' ? '' : 'debt_only']) }}"
-               class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold {{ request('filter') === 'debt_only' ? 'bg-slate-900 text-white' : 'bg-slate-50 text-slate-700' }}">
-                {{ request('filter') === 'debt_only' ? 'Showing Debt Only' : 'Show Debt Only' }}
-            </a>
+            <div class="flex flex-wrap items-center gap-2">
+                @include('reports.partials.sort_control', [
+                    'defaultSort' => 'name',
+                    'defaultDir' => 'asc',
+                    'options' => [
+                        'name' => 'Customer Name',
+                        'debt' => 'Debt Balance',
+                        'limit' => 'Credit Limit',
+                        'date' => 'Created Date',
+                    ],
+                ])
+                <a href="{{ route('reports.customer-balance-summary', ['filter' => request('filter') === 'debt_only' ? '' : 'debt_only']) }}"
+                   class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold {{ request('filter') === 'debt_only' ? 'bg-slate-900 text-white' : 'bg-slate-50 text-slate-700' }}">
+                    {{ request('filter') === 'debt_only' ? 'Showing Debt Only' : 'Show Debt Only' }}
+                </a>
+            </div>
         </div>
 
         <div class="overflow-x-auto">

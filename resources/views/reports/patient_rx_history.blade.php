@@ -14,9 +14,20 @@
             <p class="ui-subheading text-xs text-slate-500 mt-1">Regulatory tracking of prescription-only medications and Form-D controlled dangerous drugs indexed by doctor SLMC and patient credentials.</p>
         </div>
 
-        <a href="{{ route('reports.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5">
-            <i class="fa-solid fa-arrow-left"></i> Reports Hub
-        </a>
+        <div class="flex flex-wrap items-center gap-3">
+            @include('reports.partials.sort_control', [
+                'defaultSort' => 'date',
+                'defaultDir' => 'desc',
+                'options' => [
+                    'date' => 'Prescription Date',
+                    'patient' => 'Patient Name',
+                    'doctor' => 'Doctor Name',
+                ],
+            ])
+            <a href="{{ route('reports.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5">
+                <i class="fa-solid fa-arrow-left"></i> Reports Hub
+            </a>
+        </div>
     </div>
 
     <!-- Filter Form -->

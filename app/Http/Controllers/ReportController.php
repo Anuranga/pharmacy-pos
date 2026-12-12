@@ -80,7 +80,23 @@ class ReportController extends Controller
             'count' => (int) ($agg->total_count ?? 0),
         ];
 
-        $sales = $baseQuery->with(['customer', 'cashier'])->latest()->paginate(20);
+        $sortBy = $request->get('sort_by', 'date');
+        $sortDir = strtolower((string) $request->get('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        $salesQuery = $baseQuery->with(['customer', 'cashier']);
+        if ($sortBy === 'customer') {
+            $salesQuery->leftJoin('customers', 'sales.customer_id', '=', 'customers.id')
+                ->orderByRaw("COALESCE(customers.name, 'Walk-in Customer') {$sortDir}")
+                ->select('sales.*');
+        } elseif ($sortBy === 'amount') {
+            $salesQuery->orderBy('sales.grand_total', $sortDir);
+        } elseif ($sortBy === 'balance') {
+            $salesQuery->orderBy('sales.balance_due', $sortDir);
+        } else {
+            $salesQuery->orderBy('sales.created_at', $sortDir);
+        }
+
+        $sales = $salesQuery->paginate(20);
 
         return view('reports.customer_vs_transaction', compact('sales', 'customers', 'selectedCustomerId', 'summary'));
     }
@@ -96,22 +112,38 @@ class ReportController extends Controller
         $selectedSupplier = $rawSupplierId ? $suppliers->firstWhere('id', (int) $rawSupplierId) : null;
         $selectedSupplierId = $selectedSupplier?->id;
 
-        $grnQuery = Grn::with(['supplier', 'receiver'])->latest();
-        $paymentQuery = SupplierPayment::with(['supplier', 'grn', 'recorder'])->latest();
+        $sortBy = $request->get('sort_by', 'date');
+        $sortDir = strtolower((string) $request->get('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        $grnQuery = Grn::with(['supplier', 'receiver']);
+        $paymentQuery = SupplierPayment::with(['supplier', 'grn', 'recorder']);
 
         if ($selectedSupplierId) {
-            $grnQuery->where('supplier_id', $selectedSupplierId);
-            $paymentQuery->where('supplier_id', $selectedSupplierId);
+            $grnQuery->where('grns.supplier_id', $selectedSupplierId);
+            $paymentQuery->where('supplier_payments.supplier_id', $selectedSupplierId);
         }
 
         if ($request->filled('start_date')) {
-            $grnQuery->whereDate('invoice_date', '>=', $request->start_date);
-            $paymentQuery->whereDate('payment_date', '>=', $request->start_date);
+            $grnQuery->whereDate('grns.invoice_date', '>=', $request->start_date);
+            $paymentQuery->whereDate('supplier_payments.payment_date', '>=', $request->start_date);
         }
 
         if ($request->filled('end_date')) {
-            $grnQuery->whereDate('invoice_date', '<=', $request->end_date);
-            $paymentQuery->whereDate('payment_date', '<=', $request->end_date);
+            $grnQuery->whereDate('grns.invoice_date', '<=', $request->end_date);
+            $paymentQuery->whereDate('supplier_payments.payment_date', '<=', $request->end_date);
+        }
+
+        if ($sortBy === 'supplier') {
+            $grnQuery->leftJoin('suppliers', 'grns.supplier_id', '=', 'suppliers.id')
+                ->orderBy('suppliers.name', $sortDir)->select('grns.*');
+            $paymentQuery->leftJoin('suppliers', 'supplier_payments.supplier_id', '=', 'suppliers.id')
+                ->orderBy('suppliers.name', $sortDir)->select('supplier_payments.*');
+        } elseif ($sortBy === 'amount') {
+            $grnQuery->orderBy('grns.total_amount', $sortDir);
+            $paymentQuery->orderBy('supplier_payments.amount_paid', $sortDir);
+        } else {
+            $grnQuery->orderBy('grns.invoice_date', $sortDir)->orderBy('grns.id', $sortDir);
+            $paymentQuery->orderBy('supplier_payments.payment_date', $sortDir)->orderBy('supplier_payments.id', $sortDir);
         }
 
         $grns = $grnQuery->paginate(15, ['*'], 'grn_page');
@@ -136,11 +168,22 @@ class ReportController extends Controller
      */
     public function customerBalanceSummary(Request $request)
     {
-        $query = Customer::orderBy('name');
+        $sortBy = $request->get('sort_by', 'name');
+        $sortDir = strtolower((string) $request->get('sort_dir', 'asc')) === 'desc' ? 'desc' : 'asc';
+
+        $query = Customer::query();
 
         if ($request->get('filter') === 'debt_only') {
             $query->where('current_debt_balance', '>', 0);
         }
+
+        $sortMap = [
+            'name' => 'name',
+            'debt' => 'current_debt_balance',
+            'limit' => 'credit_limit',
+            'date' => 'created_at',
+        ];
+        $query->orderBy($sortMap[$sortBy] ?? 'name', $sortDir);
 
         $customers = $query->paginate(25);
         $totalDebt = Customer::sum('current_debt_balance');
@@ -160,6 +203,16 @@ class ReportController extends Controller
         $startDateTime = Carbon::parse($startDate)->startOfDay();
         $endDateTime = Carbon::parse($endDate)->endOfDay();
 
+        $sortBy = $request->get('sort_by', 'revenue');
+        $sortDir = strtolower((string) $request->get('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        $salesOrderMap = [
+            'revenue' => 'total_revenue',
+            'name' => 'customers.name',
+            'invoices' => 'total_invoices',
+            'avg' => 'avg_order_value',
+        ];
+
         $customerSales = Customer::select('customers.id', 'customers.name', 'customers.phone', 'customers.current_debt_balance')
             ->join('sales', 'customers.id', '=', 'sales.customer_id')
             ->where('sales.status', 'completed')
@@ -168,7 +221,7 @@ class ReportController extends Controller
             ->selectRaw('COUNT(sales.id) as total_invoices')
             ->selectRaw('SUM(sales.grand_total) as total_revenue')
             ->selectRaw('AVG(sales.grand_total) as avg_order_value')
-            ->orderByDesc('total_revenue')
+            ->orderBy($salesOrderMap[$sortBy] ?? 'total_revenue', $sortDir)
             ->get();
 
         $walkinSales = Sale::whereNull('customer_id')
@@ -187,18 +240,33 @@ class ReportController extends Controller
      */
     public function customerExtraPayments(Request $request)
     {
-        $query = CustomerExtraPayment::with('customer')->latest();
+        $sortBy = $request->get('sort_by', 'date');
+        $sortDir = strtolower((string) $request->get('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        $query = CustomerExtraPayment::with('customer');
 
         if ($request->filled('start_date')) {
-            $query->whereDate('payment_date', '>=', $request->start_date);
+            $query->whereDate('customer_extra_payments.payment_date', '>=', $request->start_date);
         }
 
         if ($request->filled('end_date')) {
-            $query->whereDate('payment_date', '<=', $request->end_date);
+            $query->whereDate('customer_extra_payments.payment_date', '<=', $request->end_date);
+        }
+
+        $totalExtra = (clone $query)->sum('customer_extra_payments.amount');
+
+        if ($sortBy === 'name') {
+            $query->leftJoin('customers', 'customer_extra_payments.customer_id', '=', 'customers.id')
+                ->orderBy('customers.name', $sortDir)
+                ->select('customer_extra_payments.*');
+        } elseif ($sortBy === 'amount') {
+            $query->orderBy('customer_extra_payments.amount', $sortDir);
+        } else {
+            $query->orderBy('customer_extra_payments.payment_date', $sortDir)
+                ->orderBy('customer_extra_payments.id', $sortDir);
         }
 
         $extraPayments = $query->paginate(20);
-        $totalExtra = (clone $query)->sum('amount');
 
         return view('reports.customer_extra_payments', compact('extraPayments', 'totalExtra'));
     }
@@ -209,8 +277,10 @@ class ReportController extends Controller
      */
     public function patientRxHistory(Request $request)
     {
-        $query = Prescription::with(['sale.customer', 'sale.cashier', 'sale.items.product'])
-            ->latest();
+        $sortBy = $request->get('sort_by', 'date');
+        $sortDir = strtolower((string) $request->get('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        $query = Prescription::with(['sale.customer', 'sale.cashier', 'sale.items.product']);
 
         if ($request->filled('doctor_name')) {
             $query->where('doctor_name', 'like', "%{$request->doctor_name}%");
@@ -227,6 +297,13 @@ class ReportController extends Controller
         if ($request->filled('end_date')) {
             $query->whereDate('created_at', '<=', $request->end_date);
         }
+
+        $rxSortMap = [
+            'date' => 'created_at',
+            'patient' => 'patient_name',
+            'doctor' => 'doctor_name',
+        ];
+        $query->orderBy($rxSortMap[$sortBy] ?? 'created_at', $sortDir);
 
         $prescriptions = $query->paginate(20);
 
@@ -247,10 +324,25 @@ class ReportController extends Controller
         $totalCostValuation = round((float) ($agg->total_cost ?? 0), 2);
         $totalRetailValuation = round((float) ($agg->total_retail ?? 0), 2);
 
-        $batches = ProductBatch::with(['product.category', 'supplier'])
-            ->where('stock_quantity', '>', 0)
-            ->orderBy('expiry_date', 'asc')
-            ->paginate(30);
+        $sortBy = $request->get('sort_by', 'expiry');
+        $sortDir = strtolower((string) $request->get('sort_dir', 'asc')) === 'desc' ? 'desc' : 'asc';
+
+        $batchesQuery = ProductBatch::with(['product.category', 'supplier'])
+            ->where('product_batches.stock_quantity', '>', 0);
+
+        if ($sortBy === 'name') {
+            $batchesQuery->join('products', 'product_batches.product_id', '=', 'products.id')
+                ->orderBy('products.brand_name', $sortDir)
+                ->select('product_batches.*');
+        } elseif ($sortBy === 'stock') {
+            $batchesQuery->orderBy('product_batches.stock_quantity', $sortDir);
+        } elseif ($sortBy === 'value') {
+            $batchesQuery->orderByRaw("(product_batches.stock_quantity * product_batches.selling_price) {$sortDir}");
+        } else {
+            $batchesQuery->orderBy('product_batches.expiry_date', $sortDir);
+        }
+
+        $batches = $batchesQuery->paginate(30);
 
         $projectedMargin = $totalRetailValuation - $totalCostValuation;
         $projectedMarginPercent = $totalRetailValuation > 0 ? ($projectedMargin / $totalRetailValuation) * 100 : 0;
@@ -291,7 +383,20 @@ class ReportController extends Controller
             $query->where('expiry_date', '<=', $nearLimit);
         }
 
-        $batches = $query->orderBy('expiry_date', 'asc')->paginate(25);
+        $sortBy = $request->get('sort_by', 'expiry');
+        $sortDir = strtolower((string) $request->get('sort_dir', 'asc')) === 'desc' ? 'desc' : 'asc';
+
+        if ($sortBy === 'name') {
+            $query->join('products', 'product_batches.product_id', '=', 'products.id')
+                ->orderBy('products.brand_name', $sortDir)
+                ->select('product_batches.*');
+        } elseif ($sortBy === 'stock') {
+            $query->orderBy('product_batches.stock_quantity', $sortDir);
+        } else {
+            $query->orderBy('product_batches.expiry_date', $sortDir);
+        }
+
+        $batches = $query->paginate(25);
 
         $countRow = ProductBatch::where('stock_quantity', '>', 0)
             ->where('expiry_date', '<=', $nearLimit)
@@ -455,7 +560,7 @@ class ReportController extends Controller
         )));
 
         $categories = Category::orderBy('name')->get();
-        $allCatalogProducts = Product::select(['id', 'tenant_id', 'barcode_sku', 'brand_name', 'generic_name', 'category_id', 'base_uom'])
+        $allCatalogProducts = Product::select(['id', 'tenant_id', 'sku', 'barcode_sku', 'brand_name', 'generic_name', 'category_id', 'base_uom'])
             ->with('category:id,name')
             ->orderBy('brand_name')
             ->get();
@@ -618,12 +723,14 @@ class ReportController extends Controller
 
             return [
                 'id' => $p->id,
-                'barcode_sku' => $p->barcode_sku,
+                'sku' => $p->sku ?? '',
+                'barcode_sku' => $p->barcode_sku ?? '',
                 'brand_name' => $p->brand_name,
                 'generic_name' => $p->generic_name ?? '—',
                 'category_name' => $p->category?->name ?? 'General',
                 'base_uom' => $p->base_uom ?? 'Unit',
                 'units_per_pack' => $unitsPerPack,
+                'created_at_ts' => $p->created_at ? $p->created_at->timestamp : 0,
                 'unit_cost' => $unitCost,
                 'unit_retail' => $unitRetail,
                 'start_stock' => $startStock,
@@ -639,6 +746,22 @@ class ReportController extends Controller
             ];
         });
 
+        // Apply user-selected Order By sorting (Name Asc/Desc, Date Added, Stock, Sold, Value, etc.)
+        $sortBy = $request->get('sort_by', 'brand_name');
+        $sortDir = strtolower((string) $request->get('sort_dir', 'asc')) === 'desc' ? 'desc' : 'asc';
+        $allowedSorts = [
+            'brand_name', 'sku', 'category_name', 'created_at_ts',
+            'start_stock', 'grn_in', 'sold_out', 'end_stock', 'stock_difference', 'end_value_cost',
+        ];
+        if (!in_array($sortBy, $allowedSorts, true)) {
+            $sortBy = 'brand_name';
+        }
+
+        $isStringSort = in_array($sortBy, ['brand_name', 'sku', 'category_name'], true);
+        $reportRows = $sortDir === 'desc'
+            ? $reportRows->sortByDesc(fn($row) => $isStringSort ? strtolower((string) $row[$sortBy]) : $row[$sortBy])->values()
+            : $reportRows->sortBy(fn($row) => $isStringSort ? strtolower((string) $row[$sortBy]) : $row[$sortBy])->values();
+
         // Server-side CSV/Excel stream download if requested
         if ($request->get('export') === 'csv') {
             $filename = "Item_Stock_Movement_{$startDate}_to_{$endDate}.csv";
@@ -652,7 +775,8 @@ class ReportController extends Controller
                 // UTF-8 BOM for Excel compatibility
                 fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
                 fputcsv($out, [
-                    'SKU / Barcode',
+                    'SKU Code',
+                    'Barcode',
                     'Item / Medication Name',
                     'Category',
                     'UOM',
@@ -670,6 +794,7 @@ class ReportController extends Controller
 
                 foreach ($reportRows as $r) {
                     fputcsv($out, [
+                        $r['sku'],
                         $r['barcode_sku'],
                         $r['brand_name'],
                         $r['category_name'],
@@ -831,15 +956,30 @@ class ReportController extends Controller
         ];
         $salesSummary['gross_profit'] = $salesSummary['total_sold_amount'] - $salesSummary['total_cogs'];
 
-        $saleItems = (clone $saleItemsBaseQuery)
+        $sortBy = $request->get('sort_by', 'date');
+        $sortDir = strtolower((string) $request->get('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        $saleItemsQuery = (clone $saleItemsBaseQuery)
             ->with([
                 'sale.customer',
                 'sale.cashier',
                 'sale.items.product',
                 'product',
                 'batch',
-            ])
-            ->orderBy('sales.created_at', 'desc')
+            ]);
+
+        if ($sortBy === 'amount') {
+            $saleItemsQuery->orderBy('sale_items.subtotal', $sortDir);
+        } elseif ($sortBy === 'qty') {
+            $saleItemsQuery->orderBy('sale_items.quantity', $sortDir);
+        } elseif ($sortBy === 'name') {
+            $saleItemsQuery->leftJoin('customers', 'sales.customer_id', '=', 'customers.id')
+                ->orderByRaw("COALESCE(customers.name, 'Walk-in Customer') {$sortDir}");
+        } else {
+            $saleItemsQuery->orderBy('sales.created_at', $sortDir);
+        }
+
+        $saleItems = $saleItemsQuery
             ->select('sale_items.*')
             ->paginate(20, ['*'], 'sales_page');
 
@@ -900,15 +1040,27 @@ class ReportController extends Controller
             'period_grn_count' => $periodGrnCount,
         ];
 
-        $grnItems = (clone $activeGrnQuery)
+        $grnItemsQuery = (clone $activeGrnQuery)
             ->with([
                 'grn.supplier',
                 'grn.receiver',
                 'grn.items.product',
                 'product',
-            ])
-            ->orderBy('grns.invoice_date', 'desc')
-            ->orderBy('grn_items.id', 'desc')
+            ]);
+
+        if ($sortBy === 'amount') {
+            $grnItemsQuery->orderBy('grn_items.subtotal', $sortDir);
+        } elseif ($sortBy === 'qty') {
+            $grnItemsQuery->orderBy('grn_items.quantity_received', $sortDir);
+        } elseif ($sortBy === 'name') {
+            $grnItemsQuery->leftJoin('suppliers', 'grns.supplier_id', '=', 'suppliers.id')
+                ->orderBy('suppliers.name', $sortDir);
+        } else {
+            $grnItemsQuery->orderBy('grns.invoice_date', $sortDir)
+                ->orderBy('grn_items.id', $sortDir);
+        }
+
+        $grnItems = $grnItemsQuery
             ->select('grn_items.*')
             ->paginate(20, ['*'], 'grn_page');
 

@@ -149,8 +149,11 @@
                 <tbody class="divide-y divide-slate-100 font-medium text-slate-700">
                     @forelse($products as $prod)
                     <tr class="hover:bg-slate-50/80 transition-colors">
-                        <td class="py-3 px-4 font-mono text-slate-500">
-                            {{ $prod->barcode_sku }}
+                        <td class="py-3 px-4 font-mono">
+                            <div class="text-xs font-bold text-emerald-700">{{ $prod->sku ?? '—' }}</div>
+                            @if($prod->barcode_sku)
+                            <div class="text-[10px] text-slate-400 mt-0.5"><i class="fa-solid fa-barcode mr-1"></i>{{ $prod->barcode_sku }}</div>
+                            @endif
                         </td>
                         <td class="py-3 px-4">
                             <a href="{{ route('master.products.show', $prod->id) }}" class="font-bold text-slate-900 hover:text-emerald-600 text-sm block">

@@ -13,6 +13,7 @@ class Product extends Model
 
     protected $fillable = [
         'tenant_id',
+        'sku',
         'barcode_sku',
         'brand_name',
         'generic_name',
@@ -40,6 +41,75 @@ class Product extends Model
     ];
 
     protected $appends = ['total_stock'];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Product $product) {
+            if (is_string($product->barcode_sku)) {
+                $trimmed = trim($product->barcode_sku);
+                $product->barcode_sku = $trimmed === '' ? null : $trimmed;
+            }
+
+            if (empty($product->sku)) {
+                $product->sku = static::generateUniqueSku($product->tenant_id);
+            }
+        });
+
+        static::updating(function (Product $product) {
+            if (is_string($product->barcode_sku)) {
+                $trimmed = trim($product->barcode_sku);
+                $product->barcode_sku = $trimmed === '' ? null : $trimmed;
+            }
+
+            $originalSku = $product->getOriginal('sku');
+            if (!empty($originalSku)) {
+                // SKU is strictly immutable once generated
+                $product->sku = $originalSku;
+            } elseif (empty($product->sku)) {
+                $product->sku = static::generateUniqueSku($product->tenant_id);
+            }
+        });
+    }
+
+    /**
+     * Generate the next sequential unique SKU code (e.g. SKU-00001) for a tenant.
+     */
+    public static function generateUniqueSku(?int $tenantId = null): string
+    {
+        $resolvedTenantId = $tenantId ?? auth()->user()?->tenant_id;
+
+        $query = static::withoutGlobalScopes()->withTrashed();
+        if ($resolvedTenantId !== null) {
+            $query->where('tenant_id', $resolvedTenantId);
+        } else {
+            $query->whereNull('tenant_id');
+        }
+
+        $existingSkus = (clone $query)
+            ->whereNotNull('sku')
+            ->where('sku', '!=', '')
+            ->pluck('sku')
+            ->all();
+
+        $usedMap = array_flip($existingSkus);
+        $maxNum = 0;
+        foreach ($existingSkus as $code) {
+            if (preg_match('/^SKU-(\d+)$/i', (string) $code, $m)) {
+                $num = (int) $m[1];
+                if ($num > $maxNum) {
+                    $maxNum = $num;
+                }
+            }
+        }
+
+        $counter = $maxNum;
+        do {
+            $counter++;
+            $candidate = 'SKU-' . str_pad((string) $counter, 5, '0', STR_PAD_LEFT);
+        } while (isset($usedMap[$candidate]));
+
+        return $candidate;
+    }
 
     public function category()
     {
@@ -91,7 +161,8 @@ class Product extends Model
         foreach ($words as $word) {
             $like = '%' . addcslashes($word, '%_\\') . '%';
             $query->where(function ($q) use ($like) {
-                $q->where('barcode_sku', 'like', $like)
+                $q->where('sku', 'like', $like)
+                  ->orWhere('barcode_sku', 'like', $like)
                   ->orWhere('brand_name', 'like', $like)
                   ->orWhere('generic_name', 'like', $like)
                   ->orWhere('dosage_strength', 'like', $like);

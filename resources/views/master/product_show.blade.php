@@ -37,8 +37,20 @@
     <div class="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-sm">
         <div class="flex flex-col md:flex-row md:items-start justify-between gap-4">
             <div>
-                <div class="flex items-center gap-2 mb-1">
-                    <span class="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">SKU: {{ $product->barcode_sku }}</span>
+                <div class="flex flex-wrap items-center gap-2 mb-1">
+                    <span class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        <i class="fa-solid fa-hashtag mr-0.5 text-[10px]"></i>SKU: {{ $product->sku ?? '—' }}
+                    </span>
+                    @if($product->barcode_sku)
+                    <span class="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                        <i class="fa-solid fa-barcode mr-1 text-[10px]"></i>Barcode: {{ $product->barcode_sku }}
+                    </span>
+                    @endif
+                    @if($product->created_at)
+                    <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-50 text-slate-500 border border-slate-200">
+                        <i class="fa-solid fa-clock mr-1 text-[10px]"></i>Added: {{ $product->created_at->format('d M Y, h:i A') }}
+                    </span>
+                    @endif
                     @if($product->requires_prescription)
                     <span class="text-xs font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-700 uppercase">Prescription (Rx)</span>
                     @endif

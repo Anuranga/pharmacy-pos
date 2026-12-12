@@ -48,8 +48,25 @@
             <span class="text-xs font-mono text-slate-400">Report #12 · Inventory Comparison & Audit</span>
         </div>
 
-        <!-- Export Buttons (Excel .xlsx, CSV, PDF, Print) -->
+        <!-- Order By & Export Buttons (Excel .xlsx, CSV, PDF, Print) -->
         <div class="flex flex-wrap items-center gap-2">
+            @include('reports.partials.sort_control', [
+                'defaultSort' => 'brand_name',
+                'defaultDir' => 'asc',
+                'options' => [
+                    'brand_name' => 'Item Name',
+                    'sku' => 'SKU Code',
+                    'category_name' => 'Category Name',
+                    'created_at_ts' => 'Date Added',
+                    'start_stock' => 'Initial Stock',
+                    'grn_in' => 'GRN Received',
+                    'sold_out' => 'POS Sold Qty',
+                    'end_stock' => 'Closing Stock',
+                    'stock_difference' => 'Stock Difference',
+                    'end_value_cost' => 'Closing Value (Rs.)',
+                ],
+            ])
+
             <button type="button"
                     @click="exportToExcel()"
                     class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm flex items-center gap-2 transition-all cursor-pointer">
@@ -83,6 +100,12 @@
     <!-- Filter & Custom Item Row Selector Panel (No Print) -->
     <div class="no-print bg-white rounded-3xl p-5 border border-slate-200 shadow-sm space-y-4">
         <form method="GET" action="{{ route('reports.item-stock-movement') }}" x-ref="filterForm" class="space-y-4 text-xs">
+            @if(request()->filled('sort_by'))
+            <input type="hidden" name="sort_by" value="{{ request('sort_by') }}">
+            @endif
+            @if(request()->filled('sort_dir'))
+            <input type="hidden" name="sort_dir" value="{{ request('sort_dir') }}">
+            @endif
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
                 <!-- Start Date (Initial Stock Date) -->
                 <div class="lg:col-span-2">
@@ -433,7 +456,12 @@
                     @forelse($displayRows as $index => $row)
                     <tr class="hover:bg-slate-50/90 transition-colors">
                         <td class="py-2.5 px-3 font-mono text-slate-400">{{ $rowStartOffset + $loop->iteration }}</td>
-                        <td class="py-2.5 px-3 font-mono text-[11px] font-semibold text-slate-600">{{ $row['barcode_sku'] }}</td>
+                        <td class="py-2.5 px-3 font-mono text-[11px]">
+                            <div class="font-bold text-emerald-700">{{ $row['sku'] ?: '—' }}</div>
+                            @if(!empty($row['barcode_sku']))
+                            <div class="text-[10px] text-slate-400">{{ $row['barcode_sku'] }}</div>
+                            @endif
+                        </td>
                         <td class="py-2.5 px-3">
                             <div class="font-bold text-slate-900">{{ $row['brand_name'] }}</div>
                             @if($row['generic_name'] && $row['generic_name'] !== '—')

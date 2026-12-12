@@ -40,10 +40,22 @@
 
     <!-- Customer Rankings Table -->
     <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden p-6 space-y-4">
-        <h3 class="font-display font-bold text-base text-slate-900 flex items-center gap-2">
-            <i class="fa-solid fa-ranking-star text-amber-500"></i>
-            <span>Top Purchasing Customers</span>
-        </h3>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+                <i class="fa-solid fa-ranking-star text-amber-500"></i>
+                <span>Top Purchasing Customers</span>
+            </h3>
+            @include('reports.partials.sort_control', [
+                'defaultSort' => 'revenue',
+                'defaultDir' => 'desc',
+                'options' => [
+                    'revenue' => 'Total Revenue',
+                    'name' => 'Customer Name',
+                    'invoices' => 'Invoice Count',
+                    'avg' => 'Avg Order Value',
+                ],
+            ])
+        </div>
 
         <div class="overflow-x-auto">
             <table class="w-full text-left text-xs border-collapse">

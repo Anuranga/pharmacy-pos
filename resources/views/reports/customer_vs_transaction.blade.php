@@ -14,9 +14,21 @@
             <p class="ui-subheading text-xs text-slate-500 mt-1">Detailed drill-down into sales invoices, item lines, and payment settlement modes per customer account.</p>
         </div>
 
-        <a href="{{ route('reports.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5">
-            <i class="fa-solid fa-arrow-left"></i> Reports Hub
-        </a>
+        <div class="flex flex-wrap items-center gap-3">
+            @include('reports.partials.sort_control', [
+                'defaultSort' => 'date',
+                'defaultDir' => 'desc',
+                'options' => [
+                    'date' => 'Invoice Date',
+                    'customer' => 'Customer Name',
+                    'amount' => 'Grand Total',
+                    'balance' => 'Balance Due',
+                ],
+            ])
+            <a href="{{ route('reports.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5">
+                <i class="fa-solid fa-arrow-left"></i> Reports Hub
+            </a>
+        </div>
     </div>
 
     <!-- Filters -->

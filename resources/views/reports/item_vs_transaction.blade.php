@@ -50,6 +50,17 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+            @include('reports.partials.sort_control', [
+                'defaultSort' => 'date',
+                'defaultDir' => 'desc',
+                'options' => [
+                    'date' => 'Transaction Date',
+                    'name' => 'Customer / Supplier Name',
+                    'amount' => 'Total Amount (Rs.)',
+                    'qty' => 'Quantity',
+                ],
+            ])
+
             <!-- View Layout Switcher -->
             <div class="inline-flex rounded-xl bg-slate-200/80 p-1 text-xs font-bold">
                 <button type="button" @click="layoutMode = 'split'"
@@ -85,6 +96,12 @@
         <form id="itemReportFilterForm" method="GET" action="{{ route('reports.item-vs-transaction') }}" class="space-y-4">
             <input type="hidden" name="product_id" :value="selectedId">
             <input type="hidden" name="preset" :value="preset">
+            @if(request()->filled('sort_by'))
+            <input type="hidden" name="sort_by" value="{{ request('sort_by') }}">
+            @endif
+            @if(request()->filled('sort_dir'))
+            <input type="hidden" name="sort_dir" value="{{ request('sort_dir') }}">
+            @endif
 
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-end text-xs">
                 <!-- Search & Select Drug Autocomplete (Col 5) -->

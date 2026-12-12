@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="pharmaGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#2dd4bf"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#pharmaGrad)"/>
+  <!-- Pestle -->
+  <path d="M40.5 13.5c1.7-1.7 4.4-1.7 6.1 0 1.7 1.7 1.7 4.4 0 6.1L37 29.2l-6.1-6.1 9.6-9.6z" fill="#ffffff" opacity="0.92"/>
+  <!-- Mortar Rim -->
+  <rect x="13" y="27" width="38" height="6" rx="3" fill="#ffffff"/>
+  <!-- Mortar Bowl -->
+  <path d="M16 33h32l-2.6 11.2c-1.1 4.6-5.2 7.8-9.9 7.8h-7c-4.7 0-8.8-3.2-9.9-7.8L16 33z" fill="#ffffff"/>
+  <!-- Pharmacy Cross inside Bowl -->
+  <rect x="29.5" y="36.5" width="5" height="12" rx="1.2" fill="#059669"/>
+  <rect x="26" y="40" width="12" height="5" rx="1.2" fill="#059669"/>
+</svg>
