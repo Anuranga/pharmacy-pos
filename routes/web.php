@@ -26,6 +26,10 @@ Route::get('/register-pharmacy', [AuthController::class, 'showRegisterPharmacy']
 Route::post('/register-pharmacy', [AuthController::class, 'registerPharmacy'])->name('register.pharmacy.submit');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
+// Public Legal & Google Play Store Compliance Pages
+Route::view('/privacy-policy', 'legal.privacy_policy')->name('privacy.policy');
+Route::view('/account-deletion', 'legal.account_deletion')->name('account.deletion');
+
 Route::middleware(['auth'])->group(function () {
     Route::get('/', function () {
         return auth()->user()->isSuperAdmin()

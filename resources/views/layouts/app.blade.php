@@ -2,8 +2,15 @@
 <html lang="en" class="h-full bg-slate-50">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="theme-color" content="#059669">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="PharmaCare POS">
+    <link rel="manifest" href="{{ asset('manifest.json') }}">
+    <link rel="apple-touch-icon" href="{{ asset('icons/apple-touch-icon.png') }}">
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     <link rel="alternate icon" href="{{ asset('favicon.ico') }}">
     <title>@yield('title', 'Pharmacy POS & Ledger') - PharmaCare</title>
@@ -75,7 +82,7 @@
 
     @stack('styles')
 </head>
-<body class="h-full flex flex-col font-sans text-slate-800 antialiased selection:bg-emerald-500 selection:text-white">
+<body class="h-full flex flex-col font-sans text-slate-800 antialiased selection:bg-emerald-500 selection:text-white" x-data="{ mobileDrawerOpen: false }">
 
     <!-- Top Navigation Bar -->
     <header class="no-print bg-slate-900 text-white shadow-lg sticky top-0 z-40 border-b border-slate-800">
@@ -386,8 +393,16 @@
                     @endif
                 </nav>
 
-                <!-- User Profile & Prominent Logout -->
+                <!-- User Profile, Mobile Menu Toggle & Prominent Logout -->
                 <div class="flex items-center space-x-2 shrink-0">
+                    <!-- Mobile Hamburger Button -->
+                    <button type="button"
+                            @click="mobileDrawerOpen = !mobileDrawerOpen"
+                            aria-label="Open Mobile Menu"
+                            class="md:hidden w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center justify-center cursor-pointer">
+                        <i class="fa-solid" :class="mobileDrawerOpen ? 'fa-xmark text-base' : 'fa-bars text-sm'"></i>
+                    </button>
+
                     <!-- User Profile & Shift -->
                     <div class="flex items-center space-x-2 bg-slate-800/80 px-2.5 py-1 rounded-xl border border-slate-700/80">
                         <div class="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-[11px] {{ auth()->user()->isAdmin() ? 'bg-purple-600 text-white' : 'bg-emerald-600 text-white' }}">
@@ -455,10 +470,154 @@
     </div>
     @endif
 
+    <!-- Mobile Slide-Over Navigation Drawer (Phones & Small Tablets) -->
+    <div x-show="mobileDrawerOpen" x-cloak class="no-print md:hidden fixed inset-0 z-50 flex">
+        <div class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs" @click="mobileDrawerOpen = false"></div>
+        <div class="relative ml-auto w-72 max-w-[85vw] bg-slate-900 text-white h-full shadow-2xl border-l border-slate-800 flex flex-col overflow-y-auto">
+            <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+                <div>
+                    <div class="font-display font-bold text-sm text-white">{{ auth()->user()->tenant->name ?? 'PharmaCare POS' }}</div>
+                    <div class="text-[10px] font-mono text-emerald-400">{{ auth()->user()->name }} · {{ auth()->user()->role->label }}</div>
+                </div>
+                <button type="button" @click="mobileDrawerOpen = false" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-3 space-y-1 text-xs flex-1">
+                <!-- 1-Tap PWA Install Button (Shown when supported on Android Chrome) -->
+                <button type="button" id="pwaInstallBtn" style="display:none;"
+                        onclick="triggerPwaInstall()"
+                        class="w-full mb-2 px-3 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 text-white font-bold flex items-center justify-center gap-2 shadow-md">
+                    <i class="fa-solid fa-mobile-screen-button"></i>
+                    <span>Install Mobile App</span>
+                </button>
+
+                @if(auth()->user()->isSuperAdmin())
+                <a href="{{ route('super-admin.tenants.index') }}" class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-semibold {{ request()->routeIs('super-admin.*') ? 'bg-amber-600 text-white' : 'text-amber-300 hover:bg-slate-800' }}">
+                    <i class="fa-solid fa-crown w-4"></i> Tenants Control
+                </a>
+                @else
+                    @if(auth()->user()->hasPermission('view_dashboard'))
+                    <a href="{{ route('dashboard') }}" class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-semibold {{ request()->routeIs('dashboard') ? 'bg-emerald-600 text-white' : 'text-slate-200 hover:bg-slate-800' }}">
+                        <i class="fa-solid fa-gauge-high w-4 text-emerald-400"></i> Dashboard
+                    </a>
+                    @endif
+                    @if(auth()->user()->hasPermission('pos_access'))
+                    <a href="{{ route('pos.index') }}" class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-semibold {{ request()->routeIs('pos.*') ? 'bg-emerald-600 text-white' : 'text-slate-200 hover:bg-slate-800' }}">
+                        <i class="fa-solid fa-cash-register w-4 text-emerald-400"></i> POS Counter
+                    </a>
+                    @endif
+                    @if(auth()->user()->hasPermission('manage_master_data'))
+                    <div class="pt-2 pb-1 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Master Data & Inventory</div>
+                    <a href="{{ route('master.index') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-800">
+                        <i class="fa-solid fa-pills w-4 text-emerald-400"></i> Drug Catalog
+                    </a>
+                    <a href="{{ route('master.products.create') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-800">
+                        <i class="fa-solid fa-plus-circle w-4 text-emerald-400"></i> Add Medication
+                    </a>
+                    <a href="{{ route('master.categories') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-800">
+                        <i class="fa-solid fa-tags w-4 text-emerald-400"></i> Categories
+                    </a>
+                    <a href="{{ route('master.uoms') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-800">
+                        <i class="fa-solid fa-ruler-combined w-4 text-emerald-400"></i> Unit of Measurements
+                    </a>
+                    @endif
+                    @if(auth()->user()->hasPermission('manage_grn'))
+                    <div class="pt-2 pb-1 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Procurement & Ledgers</div>
+                    <a href="{{ route('grn.create') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-800">
+                        <i class="fa-solid fa-truck-ramp-box w-4 text-emerald-400"></i> New GRN Entry
+                    </a>
+                    <a href="{{ route('grn.index') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-800">
+                        <i class="fa-solid fa-list-check w-4 text-teal-400"></i> GRN Audit Register
+                    </a>
+                    @endif
+                    @if(auth()->user()->hasPermission('manage_customers'))
+                    <a href="{{ route('customers.index') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-800">
+                        <i class="fa-solid fa-users w-4 text-sky-400"></i> Customers & Lending
+                    </a>
+                    @endif
+                    @if(auth()->user()->hasPermission('manage_suppliers'))
+                    <a href="{{ route('suppliers.index') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-800">
+                        <i class="fa-solid fa-building-wheat w-4 text-amber-400"></i> Suppliers & AP
+                    </a>
+                    @endif
+                    @if(auth()->user()->hasPermission('manage_customer_returns') || auth()->user()->hasPermission('manage_supplier_returns'))
+                    <a href="{{ route('returns.index') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-800">
+                        <i class="fa-solid fa-rotate-left w-4 text-amber-400"></i> Returns Hub
+                    </a>
+                    @endif
+                    <div class="pt-2 pb-1 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Reports & Admin</div>
+                    @if(auth()->user()->hasPermission('view_management_reports'))
+                    <a href="{{ route('reports.index') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-800">
+                        <i class="fa-solid fa-chart-line w-4 text-emerald-400"></i> All Reports Hub (13)
+                    </a>
+                    <a href="{{ route('reports.item-stock-movement') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-800">
+                        <i class="fa-solid fa-arrows-left-right-to-line w-4 text-teal-400"></i> Item Stock Movement
+                    </a>
+                    <a href="{{ route('reports.item-vs-transaction') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-800">
+                        <i class="fa-solid fa-capsules w-4 text-emerald-400"></i> Item vs Transaction
+                    </a>
+                    @elseif(auth()->user()->hasPermission('view_eod_report'))
+                    <a href="{{ route('reports.eod-z-report') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-800">
+                        <i class="fa-solid fa-calculator w-4 text-emerald-400"></i> EOD Z-Report
+                    </a>
+                    @endif
+                    @if(auth()->user()->isAdmin())
+                    <a href="{{ route('staff.index') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-purple-300 hover:bg-slate-800">
+                        <i class="fa-solid fa-user-gear w-4 text-purple-400"></i> Staff & Roles
+                    </a>
+                    @endif
+                @endif
+            </div>
+        </div>
+    </div>
+
     <!-- Main Content Area -->
-    <main class="flex-1 overflow-x-hidden">
+    <main class="flex-1 overflow-x-hidden pb-16 md:pb-0">
         @yield('content')
     </main>
+
+    <!-- Native-Style Mobile Bottom Navigation Bar -->
+    @if(!auth()->user()->isSuperAdmin())
+    <nav class="no-print md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 text-slate-400 grid grid-cols-5 h-15"
+         style="padding-bottom: env(safe-area-inset-bottom);">
+        <a href="{{ route('dashboard') }}" class="flex flex-col items-center justify-center py-2 text-[10px] font-semibold {{ request()->routeIs('dashboard') ? 'text-emerald-400' : 'text-slate-400' }}">
+            <i class="fa-solid fa-gauge-high text-base mb-0.5"></i>
+            <span>Home</span>
+        </a>
+        <a href="{{ route('pos.index') }}" class="flex flex-col items-center justify-center py-2 text-[10px] font-semibold {{ request()->routeIs('pos.*') ? 'text-emerald-400' : 'text-slate-400' }}">
+            <i class="fa-solid fa-cash-register text-base mb-0.5"></i>
+            <span>POS</span>
+        </a>
+        @if(auth()->user()->hasPermission('manage_master_data'))
+        <a href="{{ route('master.index') }}" class="flex flex-col items-center justify-center py-2 text-[10px] font-semibold {{ request()->routeIs('master.*') ? 'text-emerald-400' : 'text-slate-400' }}">
+            <i class="fa-solid fa-boxes-stacked text-base mb-0.5"></i>
+            <span>Catalog</span>
+        </a>
+        @else
+        <a href="{{ route('customers.index') }}" class="flex flex-col items-center justify-center py-2 text-[10px] font-semibold {{ request()->routeIs('customers.*') ? 'text-emerald-400' : 'text-slate-400' }}">
+            <i class="fa-solid fa-users text-base mb-0.5"></i>
+            <span>Customers</span>
+        </a>
+        @endif
+        @if(auth()->user()->hasPermission('view_management_reports'))
+        <a href="{{ route('reports.index') }}" class="flex flex-col items-center justify-center py-2 text-[10px] font-semibold {{ request()->routeIs('reports.*') ? 'text-emerald-400' : 'text-slate-400' }}">
+            <i class="fa-solid fa-chart-line text-base mb-0.5"></i>
+            <span>Reports</span>
+        </a>
+        @else
+        <a href="{{ route('reports.eod-z-report') }}" class="flex flex-col items-center justify-center py-2 text-[10px] font-semibold {{ request()->routeIs('reports.*') ? 'text-emerald-400' : 'text-slate-400' }}">
+            <i class="fa-solid fa-calculator text-base mb-0.5"></i>
+            <span>Z-Report</span>
+        </a>
+        @endif
+        <button type="button" @click="mobileDrawerOpen = true" class="flex flex-col items-center justify-center py-2 text-[10px] font-semibold text-slate-400 hover:text-white cursor-pointer">
+            <i class="fa-solid fa-bars text-base mb-0.5"></i>
+            <span>Menu</span>
+        </button>
+    </nav>
+    @endif
 
     <!-- Global Page & Report Loading Spinner Overlay -->
     <div id="globalPageLoader"
@@ -601,6 +760,31 @@
             });
             @endif
         });
+
+        // Register PWA Service Worker & Capture 1-Tap Android Install Prompt
+        let deferredPwaPrompt = null;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPwaPrompt = e;
+            const btn = document.getElementById('pwaInstallBtn');
+            if (btn) btn.style.display = 'flex';
+        });
+
+        function triggerPwaInstall() {
+            if (!deferredPwaPrompt) return;
+            deferredPwaPrompt.prompt();
+            deferredPwaPrompt.userChoice.finally(() => {
+                deferredPwaPrompt = null;
+                const btn = document.getElementById('pwaInstallBtn');
+                if (btn) btn.style.display = 'none';
+            });
+        }
+
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js').catch(() => {});
+            });
+        }
     </script>
 
     @stack('scripts')
