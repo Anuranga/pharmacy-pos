@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.jsoftcloud.pharmacy.twa",
+      "sha256_cert_fingerprints": [
+        "E0:9D:4C:E1:F0:7C:5C:26:10:BC:D2:B7:E6:99:B7:D2:DD:DD:20:2B:0E:4C:ED:2F:3B:1E:6E:17:A2:76:A7:CD"
+      ]
+    }
+  }
+]
