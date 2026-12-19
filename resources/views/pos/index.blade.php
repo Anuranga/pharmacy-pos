@@ -610,24 +610,18 @@
 
                 @php
                     $posUoms = $uoms ?? \App\Models\TenantRolePermission::getMasterUomsForTenant(auth()->user()->tenant_id ?? null);
+                    $posItemTypes = $itemTypes ?? \App\Models\TenantRolePermission::getMasterItemTypesForTenant(auth()->user()->tenant_id ?? null);
+                    $posTypeUomMap = collect($posItemTypes)->pluck('default_uom', 'key')->all();
                 @endphp
                 <div class="grid grid-cols-4 gap-2">
                     <div>
                         <label class="block font-semibold text-slate-700 mb-1">Item Type</label>
                         <select x-model="quickForm.item_type"
-                                @change="const m = {'tablet':'Tablet','capsule':'Capsule','syrup':'Bottle','injection':'Vial','inhaler':'Inhaler','cream':'Tube','drops':'Drop','plaster_surgical':'Meter','powder_sachet':'Sachet','device':'Piece','general':'Unit'}; if(m[quickForm.item_type]) quickForm.base_uom = m[quickForm.item_type];"
+                                @change="const m = @js($posTypeUomMap); if(m[quickForm.item_type]) quickForm.base_uom = m[quickForm.item_type];"
                                 class="w-full px-2 py-1.5 border rounded-lg">
-                            <option value="tablet">Tablet</option>
-                            <option value="capsule">Capsule</option>
-                            <option value="syrup">Syrup</option>
-                            <option value="injection">Injection</option>
-                            <option value="inhaler">Inhaler</option>
-                            <option value="cream">Cream</option>
-                            <option value="drops">Drops</option>
-                            <option value="plaster_surgical">Plaster / Surgical</option>
-                            <option value="powder_sachet">Sachet / Powder</option>
-                            <option value="device">Medical Device</option>
-                            <option value="general">General / OTC</option>
+                            @foreach($posItemTypes as $t)
+                            <option value="{{ $t['key'] }}">{{ $t['name'] }}</option>
+                            @endforeach
                         </select>
                     </div>
                     <div>

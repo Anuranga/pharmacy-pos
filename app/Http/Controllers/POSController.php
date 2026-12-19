@@ -31,8 +31,10 @@ class POSController extends Controller
      */
     public function index()
     {
+        $tenantId = Auth::user()?->tenant_id;
         $categories = Category::all();
-        $uoms = TenantRolePermission::getMasterUomsForTenant(Auth::user()?->tenant_id);
+        $uoms = TenantRolePermission::getMasterUomsForTenant($tenantId);
+        $itemTypes = TenantRolePermission::getMasterItemTypesForTenant($tenantId);
         $customers = Customer::orderBy('name')->get();
         $recentSales = Sale::with(['customer', 'cashier'])
             ->latest()
@@ -46,7 +48,7 @@ class POSController extends Controller
             'today_credit' => (float) Sale::whereDate('created_at', today())->where('status', 'completed')->where('payment_type', 'credit_lending')->sum('grand_total'),
         ];
 
-        return view('pos.index', compact('categories', 'uoms', 'customers', 'recentSales', 'stats'));
+        return view('pos.index', compact('categories', 'uoms', 'itemTypes', 'customers', 'recentSales', 'stats'));
     }
 
     /**
@@ -248,6 +250,7 @@ class POSController extends Controller
         return DB::transaction(function () use ($validated, $tenantId) {
             $cleanUom = trim($validated['base_uom']);
             TenantRolePermission::ensureUomExistsForTenant($tenantId, $cleanUom);
+            $cleanItemType = TenantRolePermission::ensureItemTypeExistsForTenant($tenantId, $validated['item_type'], $cleanUom);
 
             $product = Product::create([
                 'sku' => Product::generateUniqueSku($tenantId),
@@ -255,7 +258,7 @@ class POSController extends Controller
                 'brand_name' => $validated['brand_name'],
                 'generic_name' => $validated['generic_name'] ?? null,
                 'dosage_strength' => $validated['dosage_strength'] ?? null,
-                'item_type' => $validated['item_type'],
+                'item_type' => $cleanItemType,
                 'category_id' => $validated['category_id'] ?? null,
                 'base_uom' => $cleanUom,
                 'units_per_pack' => max(1, (int) ($validated['units_per_pack'] ?? 1)),

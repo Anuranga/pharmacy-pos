@@ -98,19 +98,14 @@
             </div>
 
             <div class="md:col-span-2">
+                @php
+                    $filterItemTypes = $itemTypes ?? \App\Models\TenantRolePermission::getMasterItemTypesForTenant(auth()->user()->tenant_id ?? null);
+                @endphp
                 <select name="item_type" class="w-full py-2 px-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
                     <option value="">-- All Dosage Forms --</option>
-                    <option value="tablet" {{ request('item_type') == 'tablet' ? 'selected' : '' }}>Tablet</option>
-                    <option value="capsule" {{ request('item_type') == 'capsule' ? 'selected' : '' }}>Capsule</option>
-                    <option value="syrup" {{ request('item_type') == 'syrup' ? 'selected' : '' }}>Syrup</option>
-                    <option value="injection" {{ request('item_type') == 'injection' ? 'selected' : '' }}>Injection</option>
-                    <option value="inhaler" {{ request('item_type') == 'inhaler' ? 'selected' : '' }}>Inhaler</option>
-                    <option value="cream" {{ request('item_type') == 'cream' ? 'selected' : '' }}>Cream / Ointment</option>
-                    <option value="drops" {{ request('item_type') == 'drops' ? 'selected' : '' }}>Drops</option>
-                    <option value="plaster_surgical" {{ request('item_type') == 'plaster_surgical' ? 'selected' : '' }}>Plaster / Surgical</option>
-                    <option value="powder_sachet" {{ request('item_type') == 'powder_sachet' ? 'selected' : '' }}>Powder / Sachet</option>
-                    <option value="device" {{ request('item_type') == 'device' ? 'selected' : '' }}>Medical Device</option>
-                    <option value="general" {{ request('item_type') == 'general' ? 'selected' : '' }}>General / OTC</option>
+                    @foreach($filterItemTypes as $t)
+                    <option value="{{ $t['key'] }}" {{ request('item_type') == $t['key'] ? 'selected' : '' }}>{{ $t['name'] }}</option>
+                    @endforeach
                 </select>
             </div>
 

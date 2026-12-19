@@ -357,4 +357,137 @@ class TenantRolePermission extends Model
 
         static::saveMasterUomsForTenant($tenantId, $uoms);
     }
+
+    /**
+     * Default Master Item / Dosage Forms catalog for a Pharmacy Tenant.
+     * Preserves all existing item_type values so existing items continue working seamlessly.
+     */
+    public static function defaultMasterItemTypes(): array
+    {
+        return [
+            ['id' => 'type_tablet', 'key' => 'tablet', 'name' => 'Tablet', 'default_uom' => 'Tablet', 'description' => 'Oral tablets, caplets, and pills'],
+            ['id' => 'type_capsule', 'key' => 'capsule', 'name' => 'Capsule', 'default_uom' => 'Capsule', 'description' => 'Hard or soft gelatin capsules'],
+            ['id' => 'type_syrup', 'key' => 'syrup', 'name' => 'Syrup / Suspension', 'default_uom' => 'Bottle', 'description' => 'Liquid oral syrups, elixirs, and suspensions'],
+            ['id' => 'type_injection', 'key' => 'injection', 'name' => 'Injection / Infusion', 'default_uom' => 'Vial', 'description' => 'Vials, ampoules, and IV infusions'],
+            ['id' => 'type_inhaler', 'key' => 'inhaler', 'name' => 'Inhaler / Respule', 'default_uom' => 'Inhaler', 'description' => 'Metered-dose inhalers, rotacaps, and respules'],
+            ['id' => 'type_cream', 'key' => 'cream', 'name' => 'Cream / Ointment / Gel', 'default_uom' => 'Tube', 'description' => 'Topical creams, ointments, lotions, and gels'],
+            ['id' => 'type_drops', 'key' => 'drops', 'name' => 'Eye / Ear / Nasal Drops', 'default_uom' => 'Drop', 'description' => 'Ophthalmic, otic, and nasal drop formulations'],
+            ['id' => 'type_plaster_surgical', 'key' => 'plaster_surgical', 'name' => 'Plaster / Surgical / Bandage (Meters / Rolls)', 'default_uom' => 'Meter', 'description' => 'Surgical plasters, bandages, gauze, and dressings'],
+            ['id' => 'type_powder_sachet', 'key' => 'powder_sachet', 'name' => 'Powder / Sachet / Granules', 'default_uom' => 'Sachet', 'description' => 'Oral rehydration sachets, powders, and granules'],
+            ['id' => 'type_device', 'key' => 'device', 'name' => 'Medical Device / Surgical Item', 'default_uom' => 'Piece', 'description' => 'Syringes, thermometers, nebulizers, gloves, masks'],
+            ['id' => 'type_general', 'key' => 'general', 'name' => 'General / OTC / Other', 'default_uom' => 'Unit', 'description' => 'General over-the-counter, wellness, and miscellaneous items'],
+        ];
+    }
+
+    /**
+     * Retrieve the tenant's Master Item / Dosage Forms list (auto-seeded + preserves any existing product item_type values).
+     */
+    public static function getMasterItemTypesForTenant(?int $tenantId): array
+    {
+        $defaults = static::defaultMasterItemTypes();
+
+        if (!$tenantId) {
+            return $defaults;
+        }
+
+        try {
+            $row = static::where('tenant_id', $tenantId)
+                ->where('role_name', 'master_item_types')
+                ->first();
+
+            if (!$row || empty($row->permissions) || !is_array($row->permissions)) {
+                $types = $defaults;
+                static::saveMasterItemTypesForTenant($tenantId, $types);
+            } else {
+                $types = array_values(array_filter($row->permissions, fn($t) => is_array($t) && !empty($t['key']) && !empty($t['name'])));
+            }
+
+            // Ensure any distinct item_type already used by this tenant's products is also preserved
+            $existingKeys = array_map(fn($t) => strtolower(trim((string) $t['key'])), $types);
+            $productTypes = Product::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->whereNotNull('item_type')
+                ->distinct()
+                ->pluck('item_type');
+
+            $addedAny = false;
+            foreach ($productTypes as $pType) {
+                $cleanKey = trim((string) $pType);
+                if ($cleanKey !== '' && !in_array(strtolower($cleanKey), $existingKeys, true)) {
+                    $types[] = [
+                        'id' => 'type_' . substr(md5(strtolower($cleanKey)), 0, 10),
+                        'key' => $cleanKey,
+                        'name' => ucwords(str_replace(['_', '-'], ' ', $cleanKey)),
+                        'default_uom' => 'Unit',
+                        'description' => 'Preserved from existing product catalog',
+                    ];
+                    $existingKeys[] = strtolower($cleanKey);
+                    $addedAny = true;
+                }
+            }
+
+            if ($addedAny) {
+                static::saveMasterItemTypesForTenant($tenantId, $types);
+            }
+
+            return $types;
+        } catch (\Throwable $e) {
+            return $defaults;
+        }
+    }
+
+    /**
+     * Persist the tenant's Master Item / Dosage Forms catalog.
+     */
+    public static function saveMasterItemTypesForTenant(int $tenantId, array $itemTypes): void
+    {
+        static::updateOrCreate(
+            [
+                'tenant_id' => $tenantId,
+                'role_name' => 'master_item_types',
+            ],
+            [
+                'permissions' => array_values($itemTypes),
+            ]
+        );
+    }
+
+    /**
+     * Ensure a given Item / Dosage Form exists in the tenant's Master Item Forms catalog.
+     */
+    public static function ensureItemTypeExistsForTenant(?int $tenantId, ?string $typeValue, ?string $defaultUom = null): string
+    {
+        $cleanValue = trim((string) $typeValue);
+        if ($cleanValue === '') {
+            return 'general';
+        }
+        if (!$tenantId) {
+            return $cleanValue;
+        }
+
+        $types = static::getMasterItemTypesForTenant($tenantId);
+        foreach ($types as $t) {
+            if (strcasecmp(trim((string) $t['key']), $cleanValue) === 0 || strcasecmp(trim((string) $t['name']), $cleanValue) === 0) {
+                return (string) $t['key'];
+            }
+        }
+
+        $slugKey = \Illuminate\Support\Str::slug($cleanValue, '_');
+        if ($slugKey === '') {
+            $slugKey = strtolower(preg_replace('/[^a-zA-Z0-9_]+/', '_', $cleanValue)) ?: 'custom_form';
+        }
+        $slugKey = substr($slugKey, 0, 48);
+
+        $types[] = [
+            'id' => 'type_' . substr(md5(strtolower($slugKey) . uniqid()), 0, 10),
+            'key' => $slugKey,
+            'name' => $cleanValue,
+            'default_uom' => $defaultUom ? trim($defaultUom) : 'Unit',
+            'description' => 'Custom item / dosage form',
+        ];
+
+        static::saveMasterItemTypesForTenant($tenantId, $types);
+
+        return $slugKey;
+    }
 }

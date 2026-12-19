@@ -151,9 +151,15 @@
                 $uoms = $uoms ?? \App\Models\TenantRolePermission::getMasterUomsForTenant(auth()->user()->tenant_id ?? null);
                 $groupedUoms = collect($uoms)->groupBy(fn($u) => $u['group'] ?? 'General');
                 $currentBaseUom = old('base_uom', $product->base_uom);
+                $itemTypes = $itemTypes ?? \App\Models\TenantRolePermission::getMasterItemTypesForTenant(auth()->user()->tenant_id ?? null);
+                $currentItemType = old('item_type', $product->item_type);
+                $hasCurrentItemType = collect($itemTypes)->contains(fn($t) => ($t['key'] ?? '') === $currentItemType);
             @endphp
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4"
                  x-data="{
+                     selectedType: '{{ addslashes($currentItemType) }}',
+                     customTypeMode: false,
+                     customTypeValue: '',
                      selectedUom: '{{ addslashes($currentBaseUom) }}',
                      customUomMode: false,
                      customUomValue: ''
@@ -174,23 +180,47 @@
                 </div>
 
                 <div>
-                    <label class="block font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                        Item / Dosage Form <span class="text-rose-500">*</span>
-                    </label>
-                    <select name="item_type" required class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 font-medium">
-                        @php $type = old('item_type', $product->item_type); @endphp
-                        <option value="tablet" {{ $type == 'tablet' ? 'selected' : '' }}>Tablet</option>
-                        <option value="capsule" {{ $type == 'capsule' ? 'selected' : '' }}>Capsule</option>
-                        <option value="syrup" {{ $type == 'syrup' ? 'selected' : '' }}>Syrup / Suspension</option>
-                        <option value="injection" {{ $type == 'injection' ? 'selected' : '' }}>Injection / Infusion</option>
-                        <option value="inhaler" {{ $type == 'inhaler' ? 'selected' : '' }}>Inhaler / Respule</option>
-                        <option value="cream" {{ $type == 'cream' ? 'selected' : '' }}>Cream / Ointment / Gel</option>
-                        <option value="drops" {{ $type == 'drops' ? 'selected' : '' }}>Eye / Ear / Nasal Drops</option>
-                        <option value="plaster_surgical" {{ $type == 'plaster_surgical' ? 'selected' : '' }}>Plaster / Surgical / Bandage (Meters / Rolls)</option>
-                        <option value="powder_sachet" {{ $type == 'powder_sachet' ? 'selected' : '' }}>Powder / Sachet / Granules</option>
-                        <option value="device" {{ $type == 'device' ? 'selected' : '' }}>Medical Device / Surgical</option>
-                        <option value="general" {{ $type == 'general' ? 'selected' : '' }}>General / OTC / Other</option>
-                    </select>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block font-semibold text-slate-700 uppercase tracking-wider">
+                            Item / Dosage Form <span class="text-rose-500">*</span>
+                        </label>
+                        <a href="{{ route('master.item-types') }}" class="text-[10px] font-bold text-emerald-600 hover:underline">
+                            <i class="fa-solid fa-capsules mr-0.5"></i> + Manage Forms
+                        </a>
+                    </div>
+
+                    <template x-if="!customTypeMode">
+                        <div class="flex gap-1.5">
+                            <select name="item_type" x-model="selectedType" required
+                                    class="flex-1 px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 font-medium">
+                                @if(!$hasCurrentItemType && !empty($currentItemType))
+                                <option value="{{ $currentItemType }}" selected>{{ ucwords(str_replace(['_', '-'], ' ', $currentItemType)) }}</option>
+                                @endif
+                                @foreach($itemTypes as $t)
+                                <option value="{{ $t['key'] }}" {{ $currentItemType == $t['key'] ? 'selected' : '' }}>{{ $t['name'] }}</option>
+                                @endforeach
+                            </select>
+                            <button type="button"
+                                    @click="customTypeMode = true; customTypeValue = ''"
+                                    title="Type a new custom Item / Dosage Form"
+                                    class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-300 font-bold text-xs cursor-pointer shrink-0">
+                                + New
+                            </button>
+                        </div>
+                    </template>
+
+                    <template x-if="customTypeMode">
+                        <div class="flex gap-1.5">
+                            <input type="text" name="item_type" x-model="customTypeValue" required
+                                   placeholder="Type new form (e.g. Lozenge, Cosmetic)..."
+                                   class="flex-1 px-3 py-2 bg-white border border-emerald-400 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 font-semibold text-slate-900">
+                            <button type="button"
+                                    @click="customTypeMode = false"
+                                    class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-300 font-semibold text-xs cursor-pointer shrink-0">
+                                List
+                            </button>
+                        </div>
+                    </template>
                 </div>
 
                 <div>

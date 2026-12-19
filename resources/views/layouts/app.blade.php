@@ -230,6 +230,9 @@
                             <a href="{{ route('master.uoms') }}" class="block px-4 py-2 text-slate-200 hover:bg-slate-800 hover:text-emerald-400 font-medium">
                                 <i class="fa-solid fa-ruler-combined mr-2 text-emerald-400"></i> Unit of Measurements (UOM)
                             </a>
+                            <a href="{{ route('master.item-types') }}" class="block px-4 py-2 text-slate-200 hover:bg-slate-800 hover:text-emerald-400 font-medium">
+                                <i class="fa-solid fa-capsules mr-2 text-emerald-400"></i> Item / Dosage Forms
+                            </a>
                             <div class="border-t border-slate-800 my-1"></div>
                             <a href="{{ route('customers.index') }}" class="block px-4 py-2 text-slate-200 hover:bg-slate-800 hover:text-emerald-400 font-medium">
                                 <i class="fa-solid fa-users mr-2 text-emerald-400"></i> Customer & Debtor Master
@@ -521,6 +524,9 @@
                     </a>
                     <a href="{{ route('master.uoms') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-800">
                         <i class="fa-solid fa-ruler-combined w-4 text-emerald-400"></i> Unit of Measurements
+                    </a>
+                    <a href="{{ route('master.item-types') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-800">
+                        <i class="fa-solid fa-capsules w-4 text-emerald-400"></i> Item / Dosage Forms
                     </a>
                     @endif
                     @if(auth()->user()->hasPermission('manage_grn'))

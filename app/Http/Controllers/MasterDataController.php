@@ -47,11 +47,13 @@ class MasterDataController extends Controller
 
         $products = $query->paginate(20);
         $categories = Category::all();
-        $uoms = TenantRolePermission::getMasterUomsForTenant(Auth::user()?->tenant_id);
+        $tenantId = Auth::user()?->tenant_id;
+        $uoms = TenantRolePermission::getMasterUomsForTenant($tenantId);
+        $itemTypes = TenantRolePermission::getMasterItemTypesForTenant($tenantId);
         $totalProducts = Product::count();
         $totalBatches = ProductBatch::count();
 
-        return view('master.index', compact('products', 'categories', 'uoms', 'totalProducts', 'totalBatches'));
+        return view('master.index', compact('products', 'categories', 'uoms', 'itemTypes', 'totalProducts', 'totalBatches'));
     }
 
     /**
@@ -62,8 +64,9 @@ class MasterDataController extends Controller
         $tenantId = Auth::user()?->tenant_id;
         $categories = Category::all();
         $uoms = TenantRolePermission::getMasterUomsForTenant($tenantId);
+        $itemTypes = TenantRolePermission::getMasterItemTypesForTenant($tenantId);
         $nextSku = Product::generateUniqueSku($tenantId);
-        return view('master.product_create', compact('categories', 'uoms', 'nextSku'));
+        return view('master.product_create', compact('categories', 'uoms', 'itemTypes', 'nextSku'));
     }
 
     /**
@@ -108,6 +111,7 @@ class MasterDataController extends Controller
         $validated['base_uom'] = trim($validated['base_uom']);
 
         TenantRolePermission::ensureUomExistsForTenant($tenantId, $validated['base_uom']);
+        $validated['item_type'] = TenantRolePermission::ensureItemTypeExistsForTenant($tenantId, $validated['item_type'], $validated['base_uom']);
 
         // Always generate a unique immutable SKU server-side
         $validated['sku'] = Product::generateUniqueSku($tenantId);
@@ -145,9 +149,11 @@ class MasterDataController extends Controller
             $product->timestamps = true;
         }
 
+        $tenantId = Auth::user()?->tenant_id;
         $categories = Category::all();
-        $uoms = TenantRolePermission::getMasterUomsForTenant(Auth::user()?->tenant_id);
-        return view('master.product_edit', compact('product', 'categories', 'uoms'));
+        $uoms = TenantRolePermission::getMasterUomsForTenant($tenantId);
+        $itemTypes = TenantRolePermission::getMasterItemTypesForTenant($tenantId);
+        return view('master.product_edit', compact('product', 'categories', 'uoms', 'itemTypes'));
     }
 
     /**
@@ -192,6 +198,7 @@ class MasterDataController extends Controller
         $validated['base_uom'] = trim($validated['base_uom']);
 
         TenantRolePermission::ensureUomExistsForTenant($tenantId, $validated['base_uom']);
+        $validated['item_type'] = TenantRolePermission::ensureItemTypeExistsForTenant($tenantId, $validated['item_type'], $validated['base_uom']);
 
         $oldRetailPrice = (float) $product->unit_retail_price;
         $product->update($validated);
@@ -422,6 +429,135 @@ class MasterDataController extends Controller
         TenantRolePermission::saveMasterUomsForTenant($tenantId, $filtered);
 
         return back()->with('success', "Unit of Measurement '{$deletedName}' deleted from Master UOM catalog.");
+    }
+
+    /**
+     * Master Item / Dosage Forms CRUD (Add, Edit, Delete — preserves all existing forms).
+     */
+    public function itemTypes()
+    {
+        $tenantId = Auth::user()?->tenant_id;
+        $itemTypes = TenantRolePermission::getMasterItemTypesForTenant($tenantId);
+        $uoms = TenantRolePermission::getMasterUomsForTenant($tenantId);
+
+        $productCounts = Product::selectRaw('item_type, COUNT(*) as total')
+            ->groupBy('item_type')
+            ->pluck('total', 'item_type');
+
+        return view('master.item_types', compact('itemTypes', 'uoms', 'productCounts'));
+    }
+
+    public function storeItemType(Request $request)
+    {
+        $tenantId = Auth::user()?->tenant_id;
+        if (!$tenantId) {
+            return back()->with('error', 'No active pharmacy tenant found.');
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:80',
+            'default_uom' => 'nullable|string|max:50',
+            'description' => 'nullable|string|max:200',
+        ]);
+
+        $cleanName = trim($validated['name']);
+        $slugKey = \Illuminate\Support\Str::slug($cleanName, '_');
+        if ($slugKey === '') {
+            $slugKey = 'form_' . substr(md5($cleanName . uniqid()), 0, 8);
+        }
+        $slugKey = substr($slugKey, 0, 48);
+
+        $itemTypes = TenantRolePermission::getMasterItemTypesForTenant($tenantId);
+
+        foreach ($itemTypes as $existing) {
+            if (strcasecmp(trim((string) $existing['name']), $cleanName) === 0
+                || strcasecmp(trim((string) $existing['key']), $slugKey) === 0) {
+                return back()->with('error', "Item / Dosage Form '{$cleanName}' already exists.");
+            }
+        }
+
+        $itemTypes[] = [
+            'id' => 'type_' . substr(md5(strtolower($slugKey) . uniqid()), 0, 10),
+            'key' => $slugKey,
+            'name' => $cleanName,
+            'default_uom' => !empty($validated['default_uom']) ? trim($validated['default_uom']) : 'Unit',
+            'description' => !empty($validated['description']) ? trim($validated['description']) : '',
+        ];
+
+        TenantRolePermission::saveMasterItemTypesForTenant($tenantId, $itemTypes);
+
+        return back()->with('success', "Item / Dosage Form '{$cleanName}' added successfully.");
+    }
+
+    public function updateItemType(Request $request, string $typeId)
+    {
+        $tenantId = Auth::user()?->tenant_id;
+        if (!$tenantId) {
+            return back()->with('error', 'No active pharmacy tenant found.');
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:80',
+            'default_uom' => 'nullable|string|max:50',
+            'description' => 'nullable|string|max:200',
+        ]);
+
+        $cleanName = trim($validated['name']);
+        $itemTypes = TenantRolePermission::getMasterItemTypesForTenant($tenantId);
+
+        foreach ($itemTypes as $existing) {
+            if (($existing['id'] ?? '') !== $typeId && strcasecmp(trim((string) $existing['name']), $cleanName) === 0) {
+                return back()->with('error', "Another Item / Dosage Form named '{$cleanName}' already exists.");
+            }
+        }
+
+        $updated = false;
+        foreach ($itemTypes as &$type) {
+            if (($type['id'] ?? '') === $typeId) {
+                $type['name'] = $cleanName;
+                $type['default_uom'] = !empty($validated['default_uom']) ? trim($validated['default_uom']) : ($type['default_uom'] ?? 'Unit');
+                $type['description'] = isset($validated['description']) ? trim($validated['description']) : '';
+                $updated = true;
+                break;
+            }
+        }
+        unset($type);
+
+        if (!$updated) {
+            return back()->with('error', 'Item / Dosage Form not found.');
+        }
+
+        TenantRolePermission::saveMasterItemTypesForTenant($tenantId, $itemTypes);
+
+        return back()->with('success', "Item / Dosage Form '{$cleanName}' updated successfully.");
+    }
+
+    public function destroyItemType(string $typeId)
+    {
+        $tenantId = Auth::user()?->tenant_id;
+        if (!$tenantId) {
+            return back()->with('error', 'No active pharmacy tenant found.');
+        }
+
+        $itemTypes = TenantRolePermission::getMasterItemTypesForTenant($tenantId);
+        $deletedName = null;
+        $filtered = [];
+
+        foreach ($itemTypes as $type) {
+            if (($type['id'] ?? '') === $typeId) {
+                $deletedName = $type['name'];
+                continue;
+            }
+            $filtered[] = $type;
+        }
+
+        if (!$deletedName) {
+            return back()->with('error', 'Item / Dosage Form not found.');
+        }
+
+        TenantRolePermission::saveMasterItemTypesForTenant($tenantId, $filtered);
+
+        return back()->with('success', "Item / Dosage Form '{$deletedName}' deleted from Master Forms.");
     }
 
     /**

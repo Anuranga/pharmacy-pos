@@ -120,6 +120,10 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/uoms', [MasterDataController::class, 'storeUom'])->name('uoms.store');
             Route::put('/uoms/{uomId}', [MasterDataController::class, 'updateUom'])->name('uoms.update');
             Route::delete('/uoms/{uomId}', [MasterDataController::class, 'destroyUom'])->name('uoms.destroy');
+            Route::get('/item-types', [MasterDataController::class, 'itemTypes'])->name('item-types');
+            Route::post('/item-types', [MasterDataController::class, 'storeItemType'])->name('item-types.store');
+            Route::put('/item-types/{typeId}', [MasterDataController::class, 'updateItemType'])->name('item-types.update');
+            Route::delete('/item-types/{typeId}', [MasterDataController::class, 'destroyItemType'])->name('item-types.destroy');
             Route::post('/adjust-stock', [MasterDataController::class, 'adjustStock'])->name('adjust-stock');
         });
 
