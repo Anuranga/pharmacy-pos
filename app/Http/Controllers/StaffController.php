@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\TenantRolePermission;
@@ -9,6 +10,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 class StaffController extends Controller
 {
@@ -24,8 +26,14 @@ class StaffController extends Controller
         }
 
         TenantRolePermission::seedDefaultsForTenant($tenantId);
+        Branch::ensureMainBranchForTenant($tenantId);
 
-        $staffMembers = User::with('role')
+        $branches = Branch::withCount(['users', 'batches', 'sales'])
+            ->orderByDesc('is_main')
+            ->orderBy('name')
+            ->get();
+
+        $staffMembers = User::with(['role', 'branch'])
             ->where('tenant_id', $tenantId)
             ->orderBy('id')
             ->get();
@@ -46,6 +54,7 @@ class StaffController extends Controller
         $uiSettings = TenantRolePermission::getUiSettingsForTenant($tenantId);
 
         return view('staff.index', compact(
+            'branches',
             'staffMembers',
             'assignableRoles',
             'permissionGroups',
@@ -53,6 +62,108 @@ class StaffController extends Controller
             'uiSettingDefinitions',
             'uiSettings'
         ));
+    }
+
+    /**
+     * Add a new Pharmacy Branch / Location under the current shop owner (tenant).
+     */
+    public function storeBranch(Request $request)
+    {
+        $tenantId = Auth::user()->tenant_id;
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:150',
+            'code' => [
+                'nullable',
+                'string',
+                'max:40',
+                Rule::unique('branches', 'code')->where(fn($q) => $q->where('tenant_id', $tenantId)),
+            ],
+            'phone' => 'nullable|string|max:50',
+            'address' => 'nullable|string|max:255',
+        ]);
+
+        $nextNum = Branch::withoutGlobalScopes()->where('tenant_id', $tenantId)->count() + 1;
+        $code = !empty($validated['code'])
+            ? strtoupper(trim($validated['code']))
+            : 'BR-' . str_pad((string) $nextNum, 3, '0', STR_PAD_LEFT);
+
+        while (Branch::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('code', $code)->exists()) {
+            $nextNum++;
+            $code = 'BR-' . str_pad((string) $nextNum, 3, '0', STR_PAD_LEFT);
+        }
+
+        $branch = Branch::create([
+            'tenant_id' => $tenantId,
+            'name' => trim($validated['name']),
+            'code' => $code,
+            'phone' => !empty($validated['phone']) ? trim($validated['phone']) : null,
+            'address' => !empty($validated['address']) ? trim($validated['address']) : null,
+            'is_main' => false,
+            'is_active' => true,
+        ]);
+
+        return back()->with('success', "Branch '{$branch->name}' ({$branch->code}) created successfully.");
+    }
+
+    /**
+     * Update an existing Pharmacy Branch's details or active status.
+     */
+    public function updateBranch(Request $request, Branch $branch)
+    {
+        $tenantId = Auth::user()->tenant_id;
+        if ($branch->tenant_id !== $tenantId) {
+            abort(403, 'Unauthorized access to another tenant branch.');
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:150',
+            'code' => [
+                'required',
+                'string',
+                'max:40',
+                Rule::unique('branches', 'code')->ignore($branch->id)->where(fn($q) => $q->where('tenant_id', $tenantId)),
+            ],
+            'phone' => 'nullable|string|max:50',
+            'address' => 'nullable|string|max:255',
+            'is_active' => 'nullable|boolean',
+        ]);
+
+        $branch->name = trim($validated['name']);
+        $branch->code = strtoupper(trim($validated['code']));
+        $branch->phone = !empty($validated['phone']) ? trim($validated['phone']) : null;
+        $branch->address = !empty($validated['address']) ? trim($validated['address']) : null;
+        if (!$branch->is_main) {
+            $branch->is_active = $request->boolean('is_active', true);
+        }
+        $branch->save();
+
+        return back()->with('success', "Branch '{$branch->name}' updated successfully.");
+    }
+
+    /**
+     * Admin-only active branch switcher (allows shop owner to view All Branches or operate inside a specific branch).
+     */
+    public function switchActiveBranch(Request $request)
+    {
+        $user = Auth::user();
+        if (!$user || !$user->isAdmin() || $user->isSuperAdmin()) {
+            abort(403, 'Only the Pharmacy Owner (Admin) can switch active branches.');
+        }
+
+        $branchId = $request->input('branch_id');
+        if (empty($branchId) || $branchId === 'all') {
+            session()->forget('active_branch_id');
+            return back()->with('success', 'Switched view to All Branches (Consolidated Owner View).');
+        }
+
+        $branch = Branch::where('id', (int) $branchId)
+            ->where('tenant_id', $user->tenant_id)
+            ->firstOrFail();
+
+        session(['active_branch_id' => $branch->id]);
+
+        return back()->with('success', "Active branch switched to '{$branch->name}' ({$branch->code}).");
     }
 
     /**
@@ -67,13 +178,19 @@ class StaffController extends Controller
             'email' => 'required|email|max:150|unique:users,email',
             'phone' => 'nullable|string|max:40',
             'role_name' => 'required|in:manager,cashier,staff',
+            'branch_id' => [
+                'required',
+                Rule::exists('branches', 'id')->where(fn($q) => $q->where('tenant_id', $tenantId)),
+            ],
             'password' => 'required|string|min:6',
         ]);
 
         $role = Role::where('name', $validated['role_name'])->firstOrFail();
+        $branch = Branch::where('id', $validated['branch_id'])->where('tenant_id', $tenantId)->firstOrFail();
 
         User::create([
             'tenant_id' => $tenantId,
+            'branch_id' => $branch->id,
             'name' => $validated['name'],
             'email' => $validated['email'],
             'phone' => $validated['phone'] ?? null,
@@ -82,7 +199,7 @@ class StaffController extends Controller
             'status' => 'active',
         ]);
 
-        return back()->with('success', "Staff member '{$validated['name']}' ({$role->label}) added successfully.");
+        return back()->with('success', "Staff member '{$validated['name']}' ({$role->label}) assigned to '{$branch->name}' successfully.");
     }
 
     /**
@@ -94,11 +211,16 @@ class StaffController extends Controller
             abort(403, 'Unauthorized access to another tenant staff account.');
         }
 
+        $tenantId = Auth::user()->tenant_id;
         $validated = $request->validate([
             'name' => 'required|string|max:120',
             'email' => 'required|email|max:150|unique:users,email,' . $user->id,
             'phone' => 'nullable|string|max:40',
             'role_name' => 'nullable|in:manager,cashier,staff',
+            'branch_id' => [
+                'nullable',
+                Rule::exists('branches', 'id')->where(fn($q) => $q->where('tenant_id', $tenantId)),
+            ],
             'status' => 'required|in:active,disabled',
         ]);
 
@@ -106,10 +228,15 @@ class StaffController extends Controller
         $user->email = $validated['email'];
         $user->phone = $validated['phone'] ?? null;
 
-        if (!$user->isAdmin() && !empty($validated['role_name'])) {
-            $role = Role::where('name', $validated['role_name'])->first();
-            if ($role) {
-                $user->role_id = $role->id;
+        if (!$user->isAdmin()) {
+            if (!empty($validated['role_name'])) {
+                $role = Role::where('name', $validated['role_name'])->first();
+                if ($role) {
+                    $user->role_id = $role->id;
+                }
+            }
+            if (!empty($validated['branch_id'])) {
+                $user->branch_id = (int) $validated['branch_id'];
             }
             $user->status = $validated['status'];
         }

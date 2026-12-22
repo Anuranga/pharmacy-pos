@@ -261,6 +261,13 @@
                             <a href="{{ route('grn.item-history') }}" class="block px-4 py-2 text-slate-200 hover:bg-slate-800 hover:text-emerald-400 font-medium">
                                 <i class="fa-solid fa-clock-rotate-left mr-2 text-teal-400"></i> Item-Wise GRN History
                             </a>
+                            <div class="border-t border-slate-800 my-1"></div>
+                            <a href="{{ route('transfers.create') }}" class="block px-4 py-2 text-slate-200 hover:bg-slate-800 hover:text-sky-400 font-medium">
+                                <i class="fa-solid fa-right-left mr-2 text-sky-400"></i> Branch Transfer (Internal GRN)
+                            </a>
+                            <a href="{{ route('transfers.index') }}" class="block px-4 py-2 text-slate-200 hover:bg-slate-800 hover:text-sky-400 font-medium">
+                                <i class="fa-solid fa-truck-arrow-right mr-2 text-sky-400"></i> Transfer Audit Monitor
+                            </a>
                         </div>
                     </div>
                     @endif
@@ -396,8 +403,45 @@
                     @endif
                 </nav>
 
-                <!-- User Profile, Mobile Menu Toggle & Prominent Logout -->
+                <!-- User Profile, Active Branch Badge/Switcher, Mobile Menu Toggle & Prominent Logout -->
                 <div class="flex items-center space-x-2 shrink-0">
+                    @if(!auth()->user()->isSuperAdmin() && auth()->user()->tenant_id)
+                        @php
+                            $navBranches = \App\Models\Branch::withoutGlobalScopes()
+                                ->where('tenant_id', auth()->user()->tenant_id)
+                                ->where('is_active', true)
+                                ->orderByDesc('is_main')
+                                ->orderBy('name')
+                                ->get();
+                            $navActiveBranchId = auth()->user()->activeBranchId();
+                            $navActiveBranch = $navActiveBranchId ? $navBranches->firstWhere('id', $navActiveBranchId) : null;
+                        @endphp
+                        @if(auth()->user()->isAdmin() && $navBranches->count() > 1)
+                        <form method="POST" action="{{ route('staff.branches.switch') }}" class="hidden sm:inline-flex items-center">
+                            @csrf
+                            <div class="relative flex items-center bg-slate-800 border border-sky-500/40 rounded-xl px-2 py-1">
+                                <i class="fa-solid fa-code-branch text-sky-400 text-[10px] mr-1.5"></i>
+                                <select name="branch_id" onchange="this.form.submit()"
+                                        title="Switch Active Branch (Owner)"
+                                        class="bg-transparent text-[11px] font-bold text-sky-200 focus:outline-none cursor-pointer pr-1">
+                                    <option value="all" class="bg-slate-900 text-white" {{ !$navActiveBranchId ? 'selected' : '' }}>All Branches</option>
+                                    @foreach($navBranches as $nb)
+                                    <option value="{{ $nb->id }}" class="bg-slate-900 text-white" {{ (int) $navActiveBranchId === (int) $nb->id ? 'selected' : '' }}>
+                                        {{ $nb->name }}
+                                    </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </form>
+                        @elseif($navActiveBranch && $navBranches->count() > 1)
+                        <span class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[11px] font-bold"
+                              title="Assigned Branch (Locked)">
+                            <i class="fa-solid fa-location-dot text-[10px]"></i>
+                            <span>{{ $navActiveBranch->name }}</span>
+                        </span>
+                        @endif
+                    @endif
+
                     <!-- Mobile Hamburger Button -->
                     <button type="button"
                             @click="mobileDrawerOpen = !mobileDrawerOpen"
@@ -536,6 +580,9 @@
                     </a>
                     <a href="{{ route('grn.index') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-800">
                         <i class="fa-solid fa-list-check w-4 text-teal-400"></i> GRN Audit Register
+                    </a>
+                    <a href="{{ route('transfers.index') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sky-300 hover:bg-slate-800">
+                        <i class="fa-solid fa-right-left w-4 text-sky-400"></i> Branch Transfers (Internal GRN)
                     </a>
                     @endif
                     @if(auth()->user()->hasPermission('manage_customers'))

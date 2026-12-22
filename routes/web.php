@@ -9,6 +9,7 @@ use App\Http\Controllers\POSController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ReturnController;
 use App\Http\Controllers\StaffController;
+use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\SuperAdminController;
 use App\Http\Controllers\SupplierController;
 use Illuminate\Support\Facades\Route;
@@ -45,15 +46,29 @@ Route::middleware(['auth'])->group(function () {
         Route::put('/tenants/{tenant}', [SuperAdminController::class, 'updateTenant'])->name('tenants.update');
     });
 
-    // Pharmacy Admin: Staff (Managers, Cashiers, Staff), Pharmacy Profile & Role-Wise Permissions
+    // Pharmacy Admin: Staff (Managers, Cashiers, Staff), Branches, Pharmacy Profile & Role-Wise Permissions
     Route::prefix('staff')->name('staff.')->middleware(['role:admin'])->group(function () {
         Route::get('/', [StaffController::class, 'index'])->name('index');
         Route::post('/', [StaffController::class, 'storeStaff'])->name('store');
         Route::put('/tenant-profile', [StaffController::class, 'updateTenantProfile'])->name('tenant.update');
+        Route::post('/branches', [StaffController::class, 'storeBranch'])->name('branches.store');
+        Route::put('/branches/{branch}', [StaffController::class, 'updateBranch'])->name('branches.update');
+        Route::post('/switch-branch', [StaffController::class, 'switchActiveBranch'])->name('branches.switch');
         Route::put('/{user}', [StaffController::class, 'updateStaff'])->name('update');
         Route::post('/{user}/password', [StaffController::class, 'changePassword'])->name('password');
         Route::post('/permissions', [StaffController::class, 'updateRolePermissions'])->name('permissions.update');
         Route::post('/ui-settings', [StaffController::class, 'updateUiSettings'])->name('ui-settings.update');
+    });
+
+    // Inter-Branch Stock Transfers (Internal GRN — Non-Monetary Movement Between Shop Branches)
+    Route::prefix('transfers')->name('transfers.')->group(function () {
+        Route::get('/', [StockTransferController::class, 'index'])->name('index');
+        Route::get('/create', [StockTransferController::class, 'create'])->name('create');
+        Route::get('/branch-batches', [StockTransferController::class, 'branchBatches'])->name('branch-batches');
+        Route::post('/', [StockTransferController::class, 'store'])->name('store');
+        Route::get('/{stockTransfer}', [StockTransferController::class, 'show'])->name('show');
+        Route::post('/{stockTransfer}/receive', [StockTransferController::class, 'receive'])->name('receive');
+        Route::post('/{stockTransfer}/cancel', [StockTransferController::class, 'cancel'])->name('cancel');
     });
 
     // Executive & Clinical Operations Dashboard

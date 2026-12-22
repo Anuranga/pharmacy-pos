@@ -1,0 +1,158 @@
+@extends('layouts.app')
+
+@section('title', 'Internal Transfer Voucher ' . $stockTransfer->transfer_number)
+
+@section('content')
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Top Actions (No Print) -->
+    <div class="no-print flex flex-wrap items-center justify-between gap-3">
+        <a href="{{ route('transfers.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 inline-flex items-center gap-1.5">
+            <i class="fa-solid fa-arrow-left"></i> Back to Inter-Branch Transfers
+        </a>
+
+        <div class="flex flex-wrap items-center gap-2">
+            @if($stockTransfer->status === 'in_transit')
+                @if(auth()->user()->isAdmin() || (int) auth()->user()->activeBranchId() === (int) $stockTransfer->to_branch_id)
+                <form method="POST" action="{{ route('transfers.receive', $stockTransfer->id) }}" class="inline">
+                    @csrf
+                    <button type="submit"
+                            class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm cursor-pointer flex items-center gap-1.5">
+                        <i class="fa-solid fa-circle-check"></i>
+                        <span>Confirm Internal GRN Receipt</span>
+                    </button>
+                </form>
+                @endif
+
+                @if(auth()->user()->isAdmin() || (int) auth()->user()->activeBranchId() === (int) $stockTransfer->from_branch_id)
+                <form method="POST" action="{{ route('transfers.cancel', $stockTransfer->id) }}" class="inline"
+                      onsubmit="return confirm('Cancel this transfer and return stock to {{ addslashes($stockTransfer->fromBranch->name) }}?')">
+                    @csrf
+                    <button type="submit"
+                            class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-xs font-bold cursor-pointer">
+                        <i class="fa-solid fa-ban mr-1"></i> Cancel &amp; Return Stock
+                    </button>
+                </form>
+                @endif
+            @endif
+
+            <button type="button" onclick="window.print()"
+                    class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer flex items-center gap-1.5">
+                <i class="fa-solid fa-print"></i>
+                <span>Print Voucher</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Printable Internal GRN / Stock Transfer Voucher -->
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-slate-200">
+            <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                    {{ auth()->user()->tenant->name ?? 'PharmaCare Pharmacy' }}
+                </div>
+                <h1 class="text-2xl font-extrabold font-display text-slate-900 mt-0.5">
+                    Inter-Branch Stock Transfer (Internal GRN)
+                </h1>
+                <div class="text-xs font-mono text-slate-500 mt-1">
+                    Voucher No: <strong class="text-slate-900">{{ $stockTransfer->transfer_number }}</strong>
+                    &bull; Date: <strong>{{ $stockTransfer->transfer_date->format('d M Y') }}</strong>
+                </div>
+            </div>
+            <div class="text-left sm:text-right space-y-1">
+                @if($stockTransfer->status === 'completed')
+                    <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                        COMPLETED (STOCK UPDATED)
+                    </span>
+                @elseif($stockTransfer->status === 'in_transit')
+                    <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                        IN TRANSIT (AWAITING RECEIPT)
+                    </span>
+                @else
+                    <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-300">
+                        CANCELLED
+                    </span>
+                @endif
+                <div class="text-[11px] font-bold text-sky-700">Non-Monetary Internal Stock Movement (Rs. 0.00 Billing)</div>
+            </div>
+        </div>
+
+        <!-- Branch Route Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">From Branch (Dispatched By)</div>
+                <div class="text-base font-extrabold text-slate-900">{{ $stockTransfer->fromBranch->name ?? '—' }}</div>
+                <div class="font-mono text-slate-500">Code: {{ $stockTransfer->fromBranch->code ?? '—' }}</div>
+                @if($stockTransfer->fromBranch?->address)
+                <div class="text-slate-500">{{ $stockTransfer->fromBranch->address }}</div>
+                @endif
+                <div class="pt-1 text-slate-600">Dispatched by: <strong>{{ $stockTransfer->creator->name ?? '—' }}</strong></div>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-sky-50/60 border border-sky-200 space-y-1">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-sky-700">To Branch (Internal GRN Receiver)</div>
+                <div class="text-base font-extrabold text-slate-900">{{ $stockTransfer->toBranch->name ?? '—' }}</div>
+                <div class="font-mono text-slate-500">Code: {{ $stockTransfer->toBranch->code ?? '—' }}</div>
+                @if($stockTransfer->toBranch?->address)
+                <div class="text-slate-500">{{ $stockTransfer->toBranch->address }}</div>
+                @endif
+                <div class="pt-1 text-slate-600">
+                    Received by:
+                    <strong>{{ $stockTransfer->receiver ? $stockTransfer->receiver->name . ' (' . $stockTransfer->received_at?->format('d M Y, h:i A') . ')' : 'Pending Confirmation' }}</strong>
+                </div>
+            </div>
+        </div>
+
+        <!-- Transferred Items Table -->
+        <div class="overflow-x-auto border border-slate-200 rounded-2xl">
+            <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
+                    <tr>
+                        <th class="py-3 px-4">#</th>
+                        <th class="py-3 px-4">SKU &amp; Item Name</th>
+                        <th class="py-3 px-4 font-mono">Batch No</th>
+                        <th class="py-3 px-4 font-mono">Expiry Date</th>
+                        <th class="py-3 px-4 text-center">Transferred Qty</th>
+                        <th class="py-3 px-4 text-right">Ref. Unit Cost</th>
+                        <th class="py-3 px-4 text-right">Ref. Stock Value</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-slate-700 font-medium">
+                    @foreach($stockTransfer->items as $idx => $item)
+                    <tr>
+                        <td class="py-3 px-4 font-mono text-slate-400">{{ $idx + 1 }}</td>
+                        <td class="py-3 px-4">
+                            <div class="font-bold text-slate-900">{{ $item->product->brand_name ?? 'Item' }}</div>
+                            <div class="text-[10px] font-mono text-emerald-700">{{ $item->product->sku ?? '' }}</div>
+                        </td>
+                        <td class="py-3 px-4 font-mono font-bold text-slate-800">{{ $item->batch_number }}</td>
+                        <td class="py-3 px-4 font-mono">{{ $item->expiry_date->format('d/m/Y') }}</td>
+                        <td class="py-3 px-4 text-center font-mono font-black text-emerald-800 text-sm">
+                            {{ number_format($item->quantity) }} {{ $item->product->base_uom ?? 'Unit' }}
+                        </td>
+                        <td class="py-3 px-4 text-right font-mono text-slate-600">Rs. {{ number_format($item->unit_cost_snapshot, 2) }}</td>
+                        <td class="py-3 px-4 text-right font-mono text-slate-800 font-semibold">
+                            Rs. {{ number_format($item->quantity * (float) $item->unit_cost_snapshot, 2) }}
+                        </td>
+                    </tr>
+                    @endforeach
+                </tbody>
+                <tfoot class="bg-slate-50 font-bold border-t border-slate-200">
+                    <tr>
+                        <td colspan="4" class="py-3 px-4 text-right uppercase text-[11px] text-slate-500">Totals (Non-Monetary Internal Transfer):</td>
+                        <td class="py-3 px-4 text-center font-mono text-sm text-emerald-800">{{ number_format($stockTransfer->total_quantity) }} Units</td>
+                        <td></td>
+                        <td class="py-3 px-4 text-right font-mono text-slate-900">Rs. {{ number_format($stockTransfer->reference_cost_value, 2) }}</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        @if($stockTransfer->notes)
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+            <strong class="text-slate-800">Notes:</strong> {{ $stockTransfer->notes }}
+        </div>
+        @endif
+    </div>
+</div>
+@endsection

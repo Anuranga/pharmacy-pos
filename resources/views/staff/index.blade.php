@@ -9,7 +9,10 @@
          editStaffModal: false,
          passwordModal: false,
          editTenantModal: false,
-         selectedUser: { id: null, name: '', email: '', phone: '', role_name: 'cashier', status: 'active' }
+         addBranchModal: false,
+         editBranchModal: false,
+         selectedBranch: { id: null, name: '', code: '', phone: '', address: '', is_main: false, is_active: true },
+         selectedUser: { id: null, name: '', email: '', phone: '', role_name: 'cashier', branch_id: '{{ $branches->first()?->id ?? '' }}', status: 'active' }
      }">
 
     <!-- Header Banner -->
@@ -35,6 +38,12 @@
 
         <div class="flex flex-wrap items-center gap-2 shrink-0">
             <button type="button"
+                    @click="addBranchModal = true"
+                    class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm flex items-center gap-2 transition-all cursor-pointer">
+                <i class="fa-solid fa-code-branch"></i>
+                <span>+ Add Branch</span>
+            </button>
+            <button type="button"
                     @click="editTenantModal = true"
                     class="px-4 py-2.5 rounded-xl bg-purple-50 hover:bg-purple-600 text-purple-700 hover:text-white border border-purple-200 text-xs font-bold shadow-2xs flex items-center gap-2 transition-all cursor-pointer">
                 <i class="fa-solid fa-store"></i>
@@ -46,6 +55,78 @@
                 <i class="fa-solid fa-user-plus"></i>
                 <span>+ Add Manager / Cashier / Staff</span>
             </button>
+        </div>
+    </div>
+
+    <!-- SECTION 0: Pharmacy Branches & Locations (Owner Multi-Branch Hub) -->
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 bg-sky-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+                <h2 class="font-display font-bold text-sm text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-code-branch text-sky-600"></i>
+                    <span>Pharmacy Branches / Locations ({{ $branches->count() }})</span>
+                </h2>
+                <p class="ui-subheading text-[11px] text-slate-500">
+                    Each branch has its own stock batches, POS sales, and assigned staff. Transfer items between branches anytime via <a href="{{ route('transfers.index') }}" class="text-emerald-700 font-bold underline">Inter-Branch Transfers (Internal GRN)</a>.
+                </p>
+            </div>
+            <a href="{{ route('transfers.create') }}"
+               class="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 text-xs font-bold transition-all inline-flex items-center gap-1.5 shrink-0">
+                <i class="fa-solid fa-right-left"></i>
+                <span>Transfer Stock Between Branches</span>
+            </a>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-5">
+            @foreach($branches as $br)
+            <div class="p-4 rounded-2xl border {{ auth()->user()->activeBranchId() === $br->id ? 'border-emerald-400 bg-emerald-50/30 ring-2 ring-emerald-500/20' : 'border-slate-200 bg-slate-50/50' }} flex flex-col justify-between gap-3">
+                <div>
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-display font-extrabold text-sm text-slate-900">{{ $br->name }}</span>
+                                @if($br->is_main)
+                                <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold uppercase">Main</span>
+                                @endif
+                            </div>
+                            <span class="font-mono text-[11px] text-slate-500">{{ $br->code }}</span>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $br->is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700' }}">
+                            {{ $br->is_active ? 'Active' : 'Inactive' }}
+                        </span>
+                    </div>
+                    @if($br->address || $br->phone)
+                    <div class="mt-2 text-[11px] text-slate-500 space-y-0.5">
+                        @if($br->phone)<div><i class="fa-solid fa-phone w-3.5 text-slate-400"></i> {{ $br->phone }}</div>@endif
+                        @if($br->address)<div><i class="fa-solid fa-location-dot w-3.5 text-slate-400"></i> {{ $br->address }}</div>@endif
+                    </div>
+                    @endif
+                    <div class="mt-3 flex items-center gap-3 text-[11px] font-mono text-slate-600">
+                        <span><strong class="text-slate-900">{{ $br->users_count }}</strong> Staff</span>
+                        <span>&bull;</span>
+                        <span><strong class="text-slate-900">{{ $br->batches_count }}</strong> Batches</span>
+                        <span>&bull;</span>
+                        <span><strong class="text-slate-900">{{ $br->sales_count }}</strong> Bills</span>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between pt-2.5 border-t border-slate-200/80">
+                    <form method="POST" action="{{ route('staff.branches.switch') }}" class="inline">
+                        @csrf
+                        <input type="hidden" name="branch_id" value="{{ $br->id }}">
+                        <button type="submit"
+                                class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer {{ auth()->user()->activeBranchId() === $br->id ? 'bg-emerald-600 text-white' : 'bg-white hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200' }}">
+                            <i class="fa-solid fa-location-crosshairs mr-1"></i>
+                            {{ auth()->user()->activeBranchId() === $br->id ? 'Active Now' : 'Operate Here' }}
+                        </button>
+                    </form>
+                    <button type="button"
+                            @click="editBranchModal = true; selectedBranch = { id: {{ $br->id }}, name: '{{ addslashes($br->name) }}', code: '{{ addslashes($br->code) }}', phone: '{{ addslashes($br->phone ?? '') }}', address: '{{ addslashes($br->address ?? '') }}', is_main: {{ $br->is_main ? 'true' : 'false' }}, is_active: {{ $br->is_active ? 'true' : 'false' }} };"
+                            class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-200 text-slate-700 border border-slate-200 text-[11px] font-semibold cursor-pointer">
+                        <i class="fa-solid fa-pen-to-square mr-0.5"></i> Edit
+                    </button>
+                </div>
+            </div>
+            @endforeach
         </div>
     </div>
 
@@ -69,6 +150,7 @@
                         <th class="py-3 px-4">Login Email</th>
                         <th class="py-3 px-4">Phone</th>
                         <th class="py-3 px-4">Assigned Role</th>
+                        <th class="py-3 px-4">Assigned Branch</th>
                         <th class="py-3 px-4 text-center">Account Status</th>
                         <th class="py-3 px-4 text-right">Admin Actions (Password & Edit)</th>
                     </tr>
@@ -98,6 +180,19 @@
                                 {{ $member->role->label ?? ucfirst($rName) }}
                             </span>
                         </td>
+                        <td class="py-3 px-4">
+                            @if($rName === 'admin')
+                                <span class="px-2.5 py-0.5 rounded-lg text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                                    <i class="fa-solid fa-crown mr-1"></i>All Branches (Owner)
+                                </span>
+                            @elseif($member->branch)
+                                <span class="px-2.5 py-0.5 rounded-lg text-[10px] font-bold bg-sky-50 text-sky-800 border border-sky-200">
+                                    <i class="fa-solid fa-code-branch mr-1"></i>{{ $member->branch->name }}
+                                </span>
+                            @else
+                                <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">Unassigned (Main)</span>
+                            @endif
+                        </td>
                         <td class="py-3 px-4 text-center">
                             @if($member->status === 'active')
                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Active</span>
@@ -114,7 +209,7 @@
                                 </button>
 
                                 <button type="button"
-                                        @click="editStaffModal = true; selectedUser = { id: {{ $member->id }}, name: '{{ addslashes($member->name) }}', email: '{{ addslashes($member->email) }}', phone: '{{ addslashes($member->phone ?? '') }}', role_name: '{{ $rName }}', status: '{{ $member->status }}' };"
+                                        @click="editStaffModal = true; selectedUser = { id: {{ $member->id }}, name: '{{ addslashes($member->name) }}', email: '{{ addslashes($member->email) }}', phone: '{{ addslashes($member->phone ?? '') }}', role_name: '{{ $rName }}', branch_id: '{{ $member->branch_id ?? ($branches->first()?->id ?? '') }}', status: '{{ $member->status }}' };"
                                         class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer">
                                     <i class="fa-solid fa-pen-to-square"></i> Edit
                                 </button>
@@ -316,6 +411,16 @@
                     </div>
                 </div>
 
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Assign to Branch (Location) *</label>
+                    <select name="branch_id" required class="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold text-slate-800 bg-sky-50/40">
+                        @foreach($branches as $br)
+                        <option value="{{ $br->id }}">{{ $br->name }} ({{ $br->code }})</option>
+                        @endforeach
+                    </select>
+                    <span class="text-[10px] text-slate-400 mt-0.5 block">Staff will only see and process transactions for this branch</span>
+                </div>
+
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block font-semibold text-slate-700 mb-1">Select Role *</label>
@@ -406,21 +511,31 @@
                 </div>
 
                 <template x-if="selectedUser.role_name !== 'admin'">
-                    <div class="grid grid-cols-2 gap-3">
+                    <div class="space-y-3">
                         <div>
-                            <label class="block font-semibold text-slate-700 mb-1">Role *</label>
-                            <select name="role_name" x-model="selectedUser.role_name" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold">
-                                <option value="manager">Pharmacy Manager</option>
-                                <option value="cashier">POS Cashier</option>
-                                <option value="staff">Pharmacy Staff</option>
+                            <label class="block font-semibold text-slate-700 mb-1">Assigned Branch (Location) *</label>
+                            <select name="branch_id" x-model="selectedUser.branch_id" required class="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold bg-sky-50/40">
+                                @foreach($branches as $br)
+                                <option value="{{ $br->id }}">{{ $br->name }} ({{ $br->code }})</option>
+                                @endforeach
                             </select>
                         </div>
-                        <div>
-                            <label class="block font-semibold text-slate-700 mb-1">Status *</label>
-                            <select name="status" x-model="selectedUser.status" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold">
-                                <option value="active">Active</option>
-                                <option value="disabled">Disabled</option>
-                            </select>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Role *</label>
+                                <select name="role_name" x-model="selectedUser.role_name" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold">
+                                    <option value="manager">Pharmacy Manager</option>
+                                    <option value="cashier">POS Cashier</option>
+                                    <option value="staff">Pharmacy Staff</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Status *</label>
+                                <select name="status" x-model="selectedUser.status" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold">
+                                    <option value="active">Active</option>
+                                    <option value="disabled">Disabled</option>
+                                </select>
+                            </div>
                         </div>
                     </div>
                 </template>
@@ -486,6 +601,101 @@
         </div>
     </div>
     @endif
+
+    <!-- MODAL 5: Add New Pharmacy Branch -->
+    <div x-show="addBranchModal" x-cloak
+         class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200" @click.outside="addBranchModal = false">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h3 class="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-code-branch text-sky-600"></i>
+                    <span>Add New Pharmacy Branch</span>
+                </h3>
+                <button type="button" @click="addBranchModal = false" class="text-slate-400 hover:text-slate-600 text-lg cursor-pointer">&times;</button>
+            </div>
+
+            <form method="POST" action="{{ route('staff.branches.store') }}" class="space-y-3.5 mt-4 text-xs">
+                @csrf
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Branch / Location Name *</label>
+                    <input type="text" name="name" required placeholder="e.g. Town Center Branch / Hospital Road"
+                           class="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Branch Code (Optional)</label>
+                        <input type="text" name="code" placeholder="Auto (e.g. BR-002)"
+                               class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono uppercase">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Branch Phone</label>
+                        <input type="text" name="phone" placeholder="+94 XX XXX XXXX"
+                               class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Branch Address</label>
+                    <input type="text" name="address" placeholder="Branch street address..."
+                           class="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                </div>
+                <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button type="button" @click="addBranchModal = false" class="px-4 py-2 border rounded-xl text-slate-600 cursor-pointer">Cancel</button>
+                    <button type="submit" class="px-5 py-2 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-xl shadow-sm cursor-pointer">Create Branch</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 6: Edit Pharmacy Branch -->
+    <div x-show="editBranchModal" x-cloak
+         class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200" @click.outside="editBranchModal = false">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h3 class="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-pen-to-square text-sky-600"></i>
+                    <span>Edit Branch Details</span>
+                </h3>
+                <button type="button" @click="editBranchModal = false" class="text-slate-400 hover:text-slate-600 text-lg cursor-pointer">&times;</button>
+            </div>
+
+            <form method="POST" :action="'/staff/branches/' + selectedBranch.id" class="space-y-3.5 mt-4 text-xs">
+                @csrf
+                @method('PUT')
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Branch / Location Name *</label>
+                    <input type="text" name="name" x-model="selectedBranch.name" required
+                           class="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold text-slate-900">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Branch Code *</label>
+                        <input type="text" name="code" x-model="selectedBranch.code" required
+                               class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono uppercase">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Branch Phone</label>
+                        <input type="text" name="phone" x-model="selectedBranch.phone"
+                               class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Branch Address</label>
+                    <input type="text" name="address" x-model="selectedBranch.address"
+                           class="w-full px-3 py-2 border border-slate-300 rounded-xl">
+                </div>
+                <template x-if="!selectedBranch.is_main">
+                    <label class="flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                        <input type="checkbox" name="is_active" value="1" :checked="selectedBranch.is_active" class="rounded text-emerald-600">
+                        <span>Branch is Active</span>
+                    </label>
+                </template>
+                <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button type="button" @click="editBranchModal = false" class="px-4 py-2 border rounded-xl text-slate-600 cursor-pointer">Cancel</button>
+                    <button type="submit" class="px-5 py-2 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-xl shadow-sm cursor-pointer">Save Branch</button>
+                </div>
+            </form>
+        </div>
+    </div>
 
 </div>
 

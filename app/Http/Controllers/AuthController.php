@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
 use App\Models\Category;
 use App\Models\Role;
 use App\Models\Tenant;
@@ -131,6 +132,7 @@ class AuthController extends Controller
             ]);
 
             TenantRolePermission::seedDefaultsForTenant($tenant->id);
+            Branch::ensureMainBranchForTenant($tenant->id);
 
             // Seed default therapeutic categories for this new pharmacy tenant
             $defaultCategories = [

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
 use App\Models\Grn;
 use App\Models\GrnItem;
 use App\Models\Product;
@@ -158,8 +159,12 @@ class GRNController extends Controller
                 ];
             }
 
+            $targetBranchId = Auth::user()?->activeBranchId()
+                ?? Branch::ensureMainBranchForTenant((int) Auth::user()->tenant_id)->id;
+
             // Create GRN
             $grn = Grn::create([
+                'branch_id' => $targetBranchId,
                 'grn_number' => $grnNumber,
                 'supplier_id' => $supplier->id,
                 'invoice_number' => $validated['invoice_number'] ?? null,
@@ -181,8 +186,11 @@ class GRNController extends Controller
 
                 $totalQtyAdded = $itemData['quantity_received'] + $itemData['free_bonus_qty'];
 
-                // Update or create product_batch under lock
-                $batch = ProductBatch::where('product_id', $itemData['product_id'])
+                // Update or create product_batch under lock (strictly scoped to target branch)
+                $batch = ProductBatch::withoutGlobalScope('branch')
+                    ->where('tenant_id', Auth::user()->tenant_id)
+                    ->where('branch_id', $targetBranchId)
+                    ->where('product_id', $itemData['product_id'])
                     ->where('batch_number', $itemData['batch_number'])
                     ->lockForUpdate()
                     ->first();
@@ -195,7 +203,9 @@ class GRNController extends Controller
                     $batch->supplier_id = $supplier->id;
                     $batch->save();
                 } else {
-                    ProductBatch::create([
+                    ProductBatch::withoutGlobalScope('branch')->create([
+                        'tenant_id' => Auth::user()->tenant_id,
+                        'branch_id' => $targetBranchId,
                         'product_id' => $itemData['product_id'],
                         'batch_number' => $itemData['batch_number'],
                         'expiry_date' => $itemData['expiry_date'],

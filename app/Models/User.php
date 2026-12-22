@@ -13,6 +13,7 @@ class User extends Authenticatable
 
     protected $fillable = [
         'tenant_id',
+        'branch_id',
         'name',
         'email',
         'phone',
@@ -33,6 +34,63 @@ class User extends Authenticatable
     public function tenant()
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    /**
+     * Non-admin staff (Manager, Cashier, Staff) are strictly locked to their assigned branch.
+     */
+    public function isLockedToBranch(): bool
+    {
+        return !$this->isSuperAdmin() && !$this->isAdmin();
+    }
+
+    /**
+     * Resolve the active branch ID for the current user:
+     * - Branch staff (Manager/Cashier/Staff): ALWAYS their assigned branch (strictly locked).
+     * - Pharmacy Admin (Owner): Selected branch from session, or null when viewing "All Branches".
+     */
+    public function activeBranchId(): ?int
+    {
+        if (!$this->tenant_id || $this->isSuperAdmin()) {
+            return null;
+        }
+
+        if ($this->isLockedToBranch()) {
+            if ($this->branch_id) {
+                return (int) $this->branch_id;
+            }
+            return Branch::ensureMainBranchForTenant((int) $this->tenant_id)->id;
+        }
+
+        $sessionBranchId = session('active_branch_id');
+        if (!empty($sessionBranchId) && is_numeric($sessionBranchId)) {
+            $exists = Branch::withoutGlobalScopes()
+                ->where('id', (int) $sessionBranchId)
+                ->where('tenant_id', $this->tenant_id)
+                ->exists();
+            if ($exists) {
+                return (int) $sessionBranchId;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Resolve the active Branch model (or null when Admin is viewing All Branches).
+     */
+    public function activeBranch(): ?Branch
+    {
+        $id = $this->activeBranchId();
+        if (!$id) {
+            return null;
+        }
+        return Branch::withoutGlobalScopes()->find($id);
     }
 
     public function role()

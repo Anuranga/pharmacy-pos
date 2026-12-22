@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Role;
@@ -75,6 +76,7 @@ class SuperAdminController extends Controller
             ]);
 
             TenantRolePermission::seedDefaultsForTenant($tenant->id);
+            Branch::ensureMainBranchForTenant($tenant->id);
 
             $defaultCategories = [
                 ['name' => 'Antibiotics', 'code' => 'ANT', 'description' => 'Antibacterial medications'],
