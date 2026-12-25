@@ -257,22 +257,62 @@ function confirmApproveTransfer(event, trfNo, fromName, toName, qty) {
     event.preventDefault();
     const form = event.target;
     Swal.fire({
-        title: `Approve Transfer ${trfNo}?`,
-        html: `<div class="text-left text-xs bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1 mt-2">
-                <div><span class="text-slate-500">From Branch:</span> <strong class="text-slate-900">${fromName}</strong></div>
-                <div><span class="text-slate-500">To Branch:</span> <strong class="text-sky-700">${toName}</strong></div>
-                <div><span class="text-slate-500">Total Units to Move:</span> <strong class="font-mono text-emerald-700">${qty} Units</strong></div>
-               </div>
-               <p class="text-xs text-slate-500 mt-2">Approving will immediately deduct stock from <strong>${fromName}</strong> and add it to <strong>${toName}</strong>.</p>`,
-        icon: 'question',
+        title: '',
+        html: `
+            <div class="text-left space-y-4">
+                <div class="flex items-center gap-3 pb-3 border-b border-slate-100">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-400 text-white flex items-center justify-center shadow-lg shadow-emerald-500/25 shrink-0">
+                        <i class="fa-solid fa-truck-ramp-box text-xl"></i>
+                    </div>
+                    <div>
+                        <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Internal GRN Approval</div>
+                        <h3 class="text-lg font-extrabold text-slate-900 leading-tight">Approve Transfer ${trfNo}?</h3>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                    <div class="flex-1 text-center">
+                        <div class="text-[10px] font-bold uppercase text-slate-400">From Branch</div>
+                        <div class="text-xs font-extrabold text-slate-800 mt-0.5">${fromName}</div>
+                    </div>
+                    <div class="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-arrow-right text-xs"></i>
+                    </div>
+                    <div class="flex-1 text-center">
+                        <div class="text-[10px] font-bold uppercase text-sky-600">To Branch</div>
+                        <div class="text-xs font-extrabold text-sky-800 mt-0.5">${toName}</div>
+                    </div>
+                </div>
+
+                <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between text-xs">
+                    <span class="font-bold text-emerald-800">Total Units to Move (Non-Monetary)</span>
+                    <span class="text-base font-black font-mono text-emerald-900">${qty} Units</span>
+                </div>
+
+                <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2">
+                    <i class="fa-solid fa-shield-check text-amber-600 mt-0.5"></i>
+                    <span>Approving will atomically <strong>deduct</strong> stock from <strong>${fromName}</strong> and <strong>credit</strong> it to <strong>${toName}</strong>.</span>
+                </div>
+            </div>
+        `,
         showCancelButton: true,
         confirmButtonColor: '#059669',
         cancelButtonColor: '#64748b',
-        confirmButtonText: '<i class="fa-solid fa-check mr-1"></i> Yes, Approve & Move Stock',
+        confirmButtonText: '<i class="fa-solid fa-circle-check mr-1.5"></i> Yes, Approve & Move Stock',
         cancelButtonText: 'Cancel',
-        reverseButtons: true
+        reverseButtons: true,
+        customClass: {
+            popup: 'rounded-3xl p-5',
+            confirmButton: 'rounded-xl px-5 py-2.5 text-xs font-bold shadow-md',
+            cancelButton: 'rounded-xl px-4 py-2.5 text-xs font-bold'
+        }
     }).then((result) => {
-        if (result.isConfirmed) form.submit();
+        if (result.isConfirmed) {
+            if (typeof window.showPageLoader === 'function') {
+                window.showPageLoader('Approving Internal GRN...', 'Updating branch batch stock levels');
+            }
+            form.submit();
+        }
     });
 }
 
@@ -280,17 +320,36 @@ function confirmRejectTransfer(event, trfNo) {
     event.preventDefault();
     const form = event.target;
     Swal.fire({
-        title: `Reject Transfer ${trfNo}?`,
-        text: 'No stock levels will be changed. Optionally enter a reason for rejection:',
-        input: 'text',
-        inputPlaceholder: 'e.g. Incorrect quantities or wrong branch...',
-        icon: 'warning',
+        title: '',
+        html: `
+            <div class="text-left space-y-3">
+                <div class="flex items-center gap-3 pb-3 border-b border-slate-100">
+                    <div class="w-11 h-11 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-circle-xmark text-xl"></i>
+                    </div>
+                    <div>
+                        <div class="text-[10px] font-bold uppercase tracking-wider text-rose-600">Decline Internal GRN</div>
+                        <h3 class="text-base font-extrabold text-slate-900 leading-tight">Reject Transfer ${trfNo}?</h3>
+                    </div>
+                </div>
+                <p class="text-xs text-slate-600">No stock levels will be modified at either branch. Optionally enter a reason below:</p>
+            </div>
+        `,
+        input: 'textarea',
+        inputPlaceholder: 'e.g. Incorrect quantities or wrong destination branch...',
+        inputAttributes: { rows: 2 },
         showCancelButton: true,
         confirmButtonColor: '#e11d48',
         cancelButtonColor: '#64748b',
-        confirmButtonText: '<i class="fa-solid fa-xmark mr-1"></i> Reject Transfer',
+        confirmButtonText: '<i class="fa-solid fa-xmark mr-1.5"></i> Reject Transfer',
         cancelButtonText: 'Cancel',
-        reverseButtons: true
+        reverseButtons: true,
+        customClass: {
+            popup: 'rounded-3xl p-5',
+            input: 'rounded-xl text-xs border-slate-300',
+            confirmButton: 'rounded-xl px-5 py-2.5 text-xs font-bold shadow-md',
+            cancelButton: 'rounded-xl px-4 py-2.5 text-xs font-bold'
+        }
     }).then((result) => {
         if (result.isConfirmed) {
             const input = form.querySelector('input[name="rejection_reason"]');
