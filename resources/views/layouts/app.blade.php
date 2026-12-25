@@ -241,17 +241,18 @@
                     </div>
                     @endif
 
-                    <!-- GRN Procurement -->
-                    @if(auth()->user()->hasPermission('manage_grn'))
+                    <!-- GRN Procurement & Branch Transfers -->
+                    @if(auth()->user()->hasPermission('manage_grn') || auth()->user()->hasPermission('view_stock_transfers') || auth()->user()->hasPermission('create_stock_transfers'))
                     <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                         <button @click="open = !open" 
-                                class="px-2 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1 cursor-pointer {{ request()->routeIs('grn.*') ? 'bg-slate-800 text-emerald-400' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
+                                class="px-2 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1 cursor-pointer {{ request()->routeIs('grn.*') || request()->routeIs('transfers.*') ? 'bg-slate-800 text-emerald-400' : 'text-slate-300 hover:text-white hover:bg-slate-800' }}">
                             <i class="fa-solid fa-truck-ramp-box"></i>
                             <span>GRN</span>
                             <i class="fa-solid fa-chevron-down text-[9px] transition-transform" :class="{ 'rotate-180': open }"></i>
                         </button>
                         <div x-show="open" x-cloak
                              class="absolute left-0 mt-2 w-60 rounded-xl bg-slate-900 border border-slate-800 shadow-2xl py-2 z-50 text-sm">
+                            @if(auth()->user()->hasPermission('manage_grn'))
                             <a href="{{ route('grn.create') }}" class="block px-4 py-2 text-slate-200 hover:bg-slate-800 hover:text-emerald-400 font-medium">
                                 <i class="fa-solid fa-file-invoice mr-2 text-emerald-400"></i> New GRN Entry
                             </a>
@@ -261,13 +262,18 @@
                             <a href="{{ route('grn.item-history') }}" class="block px-4 py-2 text-slate-200 hover:bg-slate-800 hover:text-emerald-400 font-medium">
                                 <i class="fa-solid fa-clock-rotate-left mr-2 text-teal-400"></i> Item-Wise GRN History
                             </a>
+                            @endif
+                            @if(auth()->user()->hasPermission('view_stock_transfers') || auth()->user()->hasPermission('create_stock_transfers'))
                             <div class="border-t border-slate-800 my-1"></div>
+                            @if(auth()->user()->hasPermission('create_stock_transfers'))
                             <a href="{{ route('transfers.create') }}" class="block px-4 py-2 text-slate-200 hover:bg-slate-800 hover:text-sky-400 font-medium">
                                 <i class="fa-solid fa-right-left mr-2 text-sky-400"></i> Branch Transfer (Internal GRN)
                             </a>
+                            @endif
                             <a href="{{ route('transfers.index') }}" class="block px-4 py-2 text-slate-200 hover:bg-slate-800 hover:text-sky-400 font-medium">
                                 <i class="fa-solid fa-truck-arrow-right mr-2 text-sky-400"></i> Transfer Audit Monitor
                             </a>
+                            @endif
                         </div>
                     </div>
                     @endif

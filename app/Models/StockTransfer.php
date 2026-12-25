@@ -22,12 +22,20 @@ class StockTransfer extends Model
         'reference_cost_value',
         'notes',
         'created_by',
+        'approved_by',
+        'approved_at',
+        'rejected_by',
+        'rejected_at',
+        'rejection_reason',
         'received_by',
         'received_at',
+        'updated_by',
     ];
 
     protected $casts = [
         'transfer_date' => 'date',
+        'approved_at' => 'datetime',
+        'rejected_at' => 'datetime',
         'received_at' => 'datetime',
         'total_items' => 'integer',
         'total_quantity' => 'integer',
@@ -49,9 +57,24 @@ class StockTransfer extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    public function approver()
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function rejector()
+    {
+        return $this->belongsTo(User::class, 'rejected_by');
+    }
+
     public function receiver()
     {
         return $this->belongsTo(User::class, 'received_by');
+    }
+
+    public function updater()
+    {
+        return $this->belongsTo(User::class, 'updated_by');
     }
 
     public function items()

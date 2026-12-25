@@ -60,13 +60,17 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/ui-settings', [StaffController::class, 'updateUiSettings'])->name('ui-settings.update');
     });
 
-    // Inter-Branch Stock Transfers (Internal GRN — Non-Monetary Movement Between Shop Branches)
+    // Inter-Branch Stock Transfers (Internal GRN — Approval Workflow & Non-Monetary Movement)
     Route::prefix('transfers')->name('transfers.')->group(function () {
         Route::get('/', [StockTransferController::class, 'index'])->name('index');
         Route::get('/create', [StockTransferController::class, 'create'])->name('create');
         Route::get('/branch-batches', [StockTransferController::class, 'branchBatches'])->name('branch-batches');
         Route::post('/', [StockTransferController::class, 'store'])->name('store');
         Route::get('/{stockTransfer}', [StockTransferController::class, 'show'])->name('show');
+        Route::get('/{stockTransfer}/edit', [StockTransferController::class, 'edit'])->name('edit');
+        Route::put('/{stockTransfer}', [StockTransferController::class, 'update'])->name('update');
+        Route::post('/{stockTransfer}/approve', [StockTransferController::class, 'approve'])->name('approve');
+        Route::post('/{stockTransfer}/reject', [StockTransferController::class, 'reject'])->name('reject');
         Route::post('/{stockTransfer}/receive', [StockTransferController::class, 'receive'])->name('receive');
         Route::post('/{stockTransfer}/cancel', [StockTransferController::class, 'cancel'])->name('cancel');
     });

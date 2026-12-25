@@ -49,7 +49,7 @@
                 <span>1. Select Source &amp; Destination Branches</span>
             </h2>
 
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                 <div>
                     <label class="block font-bold text-slate-700 mb-1">From Branch (Dispatching) *</label>
                     @if($lockedBranchId)
@@ -85,15 +85,6 @@
                     <label class="block font-bold text-slate-700 mb-1">Transfer Date *</label>
                     <input type="date" name="transfer_date" value="{{ old('transfer_date', date('Y-m-d')) }}" required
                            class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono font-semibold">
-                </div>
-
-                <div>
-                    <label class="block font-bold text-slate-700 mb-1">Stock Update Mode *</label>
-                    <select name="transfer_mode" x-model="transferMode" required
-                            class="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800">
-                        <option value="completed">Instant Transfer (Update Both Branches Now)</option>
-                        <option value="in_transit">Dispatch In-Transit (Destination Confirms Receipt)</option>
-                    </select>
                 </div>
             </div>
 
@@ -239,15 +230,15 @@
             </div>
 
             <div class="p-5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div class="text-[11px] text-slate-500">
-                    <i class="fa-solid fa-shield-check text-emerald-600 mr-1"></i>
-                    Atomic stock movement: deducts source branch batch and credits destination branch batch with zero monetary billing impact.
+                <div class="text-[11px] text-amber-800 font-semibold">
+                    <i class="fa-solid fa-clock text-amber-600 mr-1"></i>
+                    Approval Required: Submitting creates a <strong>Pending Approval</strong> request. Stock levels update only when an authorized approver approves it.
                 </div>
                 <button type="submit"
                         :disabled="selectedItems.length === 0 || !toBranchId || String(fromBranchId) === String(toBranchId)"
                         class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs shadow-md transition-all cursor-pointer flex items-center gap-2">
                     <i class="fa-solid fa-paper-plane"></i>
-                    <span x-text="transferMode === 'completed' ? 'Execute Instant Branch Transfer' : 'Dispatch Internal GRN (In-Transit)'"></span>
+                    <span>Submit Transfer Request for Approval</span>
                 </button>
             </div>
         </div>

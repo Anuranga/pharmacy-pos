@@ -44,6 +44,13 @@ class TenantRolePermission extends Model
                 'manage_grn' => 'Create & View Goods Received Notes (GRN) & Item History',
                 'manage_suppliers' => 'Manage Suppliers & Record Accounts Payable Payouts',
             ],
+            'Inter-Branch Stock Transfers (Internal GRN)' => [
+                'view_stock_transfers' => 'View Inter-Branch Stock Transfers & Audit Monitor',
+                'create_stock_transfers' => 'Create / Request Inter-Branch Stock Transfers (Pending Approval)',
+                'edit_stock_transfers' => 'Edit Pending Inter-Branch Stock Transfers',
+                'approve_stock_transfers' => 'Approve Inter-Branch Stock Transfers (Executes Stock Movement)',
+                'reject_stock_transfers' => 'Reject Pending Inter-Branch Stock Transfers',
+            ],
             'Customers & Lending Ledger' => [
                 'manage_customers' => 'Manage Customers, Credit Limits & Debt Settlements',
             ],
@@ -75,6 +82,11 @@ class TenantRolePermission extends Model
                 'adjust_stock_price',
                 'manage_grn',
                 'manage_suppliers',
+                'view_stock_transfers',
+                'create_stock_transfers',
+                'edit_stock_transfers',
+                'approve_stock_transfers',
+                'reject_stock_transfers',
                 'manage_customers',
                 'manage_customer_returns',
                 'manage_supplier_returns',
@@ -90,6 +102,7 @@ class TenantRolePermission extends Model
                 'pos_price_discount',
                 'manage_customers',
                 'manage_customer_returns',
+                'view_stock_transfers',
                 'view_dashboard',
                 'view_eod_report',
             ];
@@ -100,6 +113,8 @@ class TenantRolePermission extends Model
             'pos_access',
             'manage_master_data',
             'manage_grn',
+            'view_stock_transfers',
+            'create_stock_transfers',
             'view_dashboard',
         ];
     }

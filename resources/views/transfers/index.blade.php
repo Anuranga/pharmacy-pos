@@ -10,7 +10,7 @@
         <div>
             <div class="flex items-center gap-2">
                 <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-100 text-sky-800 border border-sky-300">
-                    Internal GRN &bull; Non-Monetary Movement
+                    Internal GRN &bull; Approval Workflow &bull; Non-Monetary
                 </span>
                 @if($lockedBranchId)
                 <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
@@ -20,10 +20,10 @@
             </div>
             <h1 class="text-2xl font-extrabold font-display text-slate-900 tracking-tight mt-1 flex items-center gap-2">
                 <i class="fa-solid fa-right-left text-emerald-600"></i>
-                <span>Inter-Branch Stock Transfers (Internal GRN)</span>
+                <span>Inter-Branch Stock Transfer Audit Monitor</span>
             </h1>
             <p class="ui-subheading text-xs text-slate-500 mt-0.5">
-                Move items between pharmacy branches with automatic FEFO batch &amp; stock level updates. Recorded as internal stock movement (non-monetary — does not affect sales revenue or supplier payables).
+                Transfer requests stay in <strong>Pending Approval</strong> with zero stock change until an authorized user approves them. Non-monetary movement (Rs. 0.00 Revenue/AP impact).
             </p>
         </div>
 
@@ -32,41 +32,43 @@
             <a href="{{ route('staff.index') }}"
                class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-bold flex items-center gap-1.5">
                 <i class="fa-solid fa-code-branch text-sky-600"></i>
-                <span>Manage Branches</span>
+                <span>Branches &amp; Privileges</span>
             </a>
             @endif
+            @if(auth()->user()->hasPermission('create_stock_transfers'))
             <a href="{{ route('transfers.create') }}"
                class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm flex items-center gap-2">
                 <i class="fa-solid fa-plus"></i>
-                <span>+ New Branch Stock Transfer</span>
+                <span>+ New Transfer Request</span>
             </a>
+            @endif
         </div>
     </div>
 
     <!-- Summary KPI Strip -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Transfers</span>
-            <div class="text-2xl font-black font-mono text-slate-900 mt-1">{{ number_format($stats['total_transfers']) }}</div>
-            <span class="text-[11px] text-slate-500">Completed: <strong>{{ $stats['completed_count'] }}</strong></span>
-        </div>
-
-        <div class="bg-white p-4 rounded-2xl border border-amber-200 bg-amber-50/30 shadow-xs">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-700">In Transit (Awaiting Receipt)</span>
-            <div class="text-2xl font-black font-mono text-amber-700 mt-1">{{ number_format($stats['in_transit_count']) }}</div>
-            <span class="text-[11px] text-amber-700/80">Pending destination Internal GRN</span>
+        <div class="bg-white p-4 rounded-2xl border border-amber-300 bg-amber-50/40 shadow-xs">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-700">Pending Approval</span>
+            <div class="text-2xl font-black font-mono text-amber-700 mt-1">{{ number_format($stats['pending_count']) }}</div>
+            <span class="text-[11px] text-amber-700/80">Awaiting review (no stock moved yet)</span>
         </div>
 
         <div class="bg-white p-4 rounded-2xl border border-emerald-200 bg-emerald-50/30 shadow-xs">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Total Units Transferred</span>
-            <div class="text-2xl font-black font-mono text-emerald-800 mt-1">{{ number_format($stats['total_units_moved']) }}</div>
-            <span class="text-[11px] text-emerald-700/80">Base UOM units moved</span>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Approved &amp; Completed</span>
+            <div class="text-2xl font-black font-mono text-emerald-800 mt-1">{{ number_format($stats['completed_count']) }}</div>
+            <span class="text-[11px] text-emerald-700/80">Units moved: <strong>{{ number_format($stats['total_units_moved']) }}</strong></span>
+        </div>
+
+        <div class="bg-white p-4 rounded-2xl border border-rose-200 bg-rose-50/30 shadow-xs">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-rose-700">Rejected Transfers</span>
+            <div class="text-2xl font-black font-mono text-rose-700 mt-1">{{ number_format($stats['rejected_count']) }}</div>
+            <span class="text-[11px] text-rose-600/80">Declined (zero stock impact)</span>
         </div>
 
         <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Reference Stock Cost (Audit)</span>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Approved Ref. Stock Cost</span>
             <div class="text-xl font-black font-mono text-slate-800 mt-1">Rs. {{ number_format($stats['total_ref_value'], 2) }}</div>
-            <span class="text-[10px] font-semibold text-sky-700">Non-monetary · Rs. 0.00 Revenue/AP</span>
+            <span class="text-[10px] font-semibold text-sky-700">Audit value only &bull; Non-monetary</span>
         </div>
     </div>
 
@@ -95,8 +97,9 @@
                 <label class="block font-semibold text-slate-700 mb-1">Status</label>
                 <select name="status" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-semibold">
                     <option value="">-- All Status --</option>
-                    <option value="completed" {{ request('status') === 'completed' ? 'selected' : '' }}>Completed</option>
-                    <option value="in_transit" {{ request('status') === 'in_transit' ? 'selected' : '' }}>In Transit</option>
+                    <option value="pending_approval" {{ request('status') === 'pending_approval' ? 'selected' : '' }}>Pending Approval</option>
+                    <option value="completed" {{ request('status') === 'completed' ? 'selected' : '' }}>Approved / Completed</option>
+                    <option value="rejected" {{ request('status') === 'rejected' ? 'selected' : '' }}>Rejected</option>
                     <option value="cancelled" {{ request('status') === 'cancelled' ? 'selected' : '' }}>Cancelled</option>
                 </select>
             </div>
@@ -125,9 +128,9 @@
                         <th class="py-3.5 px-4">Date</th>
                         <th class="py-3.5 px-4">Route (From &rarr; To Branch)</th>
                         <th class="py-3.5 px-4 text-center">Items / Units</th>
-                        <th class="py-3.5 px-4 text-right">Ref. Cost (Non-Monetary)</th>
+                        <th class="py-3.5 px-4 text-right">Ref. Cost (Audit)</th>
                         <th class="py-3.5 px-4 text-center">Status</th>
-                        <th class="py-3.5 px-4">Dispatched / Received By</th>
+                        <th class="py-3.5 px-4">Audit Trail</th>
                         <th class="py-3.5 px-4 text-right">Actions</th>
                     </tr>
                 </thead>
@@ -158,43 +161,72 @@
                         </td>
                         <td class="py-3 px-4 text-right font-mono text-slate-600">
                             Rs. {{ number_format($trf->reference_cost_value, 2) }}
-                            <span class="block text-[9px] text-sky-600 font-sans font-bold uppercase">Internal · Non-Monetary</span>
+                            <span class="block text-[9px] text-sky-600 font-sans font-bold uppercase">Non-Monetary</span>
                         </td>
                         <td class="py-3 px-4 text-center">
-                            @if($trf->status === 'completed')
-                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                    <i class="fa-solid fa-circle-check mr-0.5"></i> Completed
-                                </span>
-                            @elseif($trf->status === 'in_transit')
+                            @if($trf->status === 'pending_approval')
                                 <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
-                                    <i class="fa-solid fa-truck-fast mr-0.5"></i> In Transit
+                                    <i class="fa-solid fa-clock mr-0.5"></i> Pending Approval
+                                </span>
+                            @elseif($trf->status === 'completed')
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                    <i class="fa-solid fa-circle-check mr-0.5"></i> Approved
+                                </span>
+                            @elseif($trf->status === 'rejected')
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">
+                                    <i class="fa-solid fa-circle-xmark mr-0.5"></i> Rejected
                                 </span>
                             @else
-                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">
-                                    Cancelled
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-300">
+                                    {{ ucfirst(str_replace('_', ' ', $trf->status)) }}
                                 </span>
                             @endif
                         </td>
                         <td class="py-3 px-4 text-[11px]">
-                            <div><span class="text-slate-400">Sent:</span> <strong>{{ $trf->creator->name ?? '—' }}</strong></div>
-                            @if($trf->receiver)
-                            <div><span class="text-slate-400">Rcvd:</span> <strong class="text-emerald-700">{{ $trf->receiver->name }}</strong></div>
+                            <div><span class="text-slate-400">Req:</span> <strong>{{ $trf->creator->name ?? '—' }}</strong></div>
+                            @if($trf->approver)
+                            <div><span class="text-slate-400">Appr:</span> <strong class="text-emerald-700">{{ $trf->approver->name }}</strong></div>
+                            @elseif($trf->rejector)
+                            <div><span class="text-slate-400">Rej:</span> <strong class="text-rose-700">{{ $trf->rejector->name }}</strong></div>
                             @endif
                         </td>
                         <td class="py-3 px-4 text-right">
-                            <div class="inline-flex items-center gap-1.5">
-                                @if($trf->status === 'in_transit' && (auth()->user()->isAdmin() || (int) auth()->user()->activeBranchId() === (int) $trf->to_branch_id))
-                                <form method="POST" action="{{ route('transfers.receive', $trf->id) }}" class="inline">
-                                    @csrf
-                                    <button type="submit"
-                                            class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer">
-                                        <i class="fa-solid fa-check mr-0.5"></i> Receive GRN
-                                    </button>
-                                </form>
+                            <div class="inline-flex items-center gap-1">
+                                @if($trf->status === 'pending_approval')
+                                    @if(auth()->user()->hasPermission('approve_stock_transfers'))
+                                    <form method="POST" action="{{ route('transfers.approve', $trf->id) }}" class="inline"
+                                          onsubmit="confirmApproveTransfer(event, '{{ $trf->transfer_number }}', '{{ addslashes($trf->fromBranch->name ?? '') }}', '{{ addslashes($trf->toBranch->name ?? '') }}', {{ $trf->total_quantity }})">
+                                        @csrf
+                                        <button type="submit" title="Approve & Move Stock"
+                                                class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer">
+                                            <i class="fa-solid fa-check mr-0.5"></i> Approve
+                                        </button>
+                                    </form>
+                                    @endif
+
+                                    @if(auth()->user()->hasPermission('edit_stock_transfers'))
+                                    <a href="{{ route('transfers.edit', $trf->id) }}" title="Edit Pending Transfer"
+                                       class="px-2 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 text-[11px] font-bold">
+                                        <i class="fa-solid fa-pen-to-square"></i>
+                                    </a>
+                                    @endif
+
+                                    @if(auth()->user()->hasPermission('reject_stock_transfers'))
+                                    <form method="POST" action="{{ route('transfers.reject', $trf->id) }}" class="inline"
+                                          onsubmit="confirmRejectTransfer(event, '{{ $trf->transfer_number }}')">
+                                        @csrf
+                                        <input type="hidden" name="rejection_reason" value="">
+                                        <button type="submit" title="Reject Transfer"
+                                                class="px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 text-[11px] font-bold cursor-pointer">
+                                            <i class="fa-solid fa-xmark"></i>
+                                        </button>
+                                    </form>
+                                    @endif
                                 @endif
+
                                 <a href="{{ route('transfers.show', $trf->id) }}"
                                    class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold">
-                                    <i class="fa-solid fa-eye mr-0.5"></i> View
+                                    <i class="fa-solid fa-eye"></i>
                                 </a>
                             </div>
                         </td>
@@ -204,7 +236,7 @@
                         <td colspan="8" class="py-12 text-center text-slate-400">
                             <i class="fa-solid fa-right-left text-4xl mb-2 text-slate-300"></i>
                             <p class="text-sm font-semibold text-slate-600">No inter-branch stock transfers recorded yet</p>
-                            <p class="text-xs mt-1">Create your first Internal GRN transfer to move stock between pharmacy branches.</p>
+                            <p class="text-xs mt-1">Submit a transfer request to move items between branches with approval tracking.</p>
                         </td>
                     </tr>
                     @endforelse
@@ -218,4 +250,55 @@
     </div>
 
 </div>
+
+@push('scripts')
+<script>
+function confirmApproveTransfer(event, trfNo, fromName, toName, qty) {
+    event.preventDefault();
+    const form = event.target;
+    Swal.fire({
+        title: `Approve Transfer ${trfNo}?`,
+        html: `<div class="text-left text-xs bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1 mt-2">
+                <div><span class="text-slate-500">From Branch:</span> <strong class="text-slate-900">${fromName}</strong></div>
+                <div><span class="text-slate-500">To Branch:</span> <strong class="text-sky-700">${toName}</strong></div>
+                <div><span class="text-slate-500">Total Units to Move:</span> <strong class="font-mono text-emerald-700">${qty} Units</strong></div>
+               </div>
+               <p class="text-xs text-slate-500 mt-2">Approving will immediately deduct stock from <strong>${fromName}</strong> and add it to <strong>${toName}</strong>.</p>`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonColor: '#059669',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: '<i class="fa-solid fa-check mr-1"></i> Yes, Approve & Move Stock',
+        cancelButtonText: 'Cancel',
+        reverseButtons: true
+    }).then((result) => {
+        if (result.isConfirmed) form.submit();
+    });
+}
+
+function confirmRejectTransfer(event, trfNo) {
+    event.preventDefault();
+    const form = event.target;
+    Swal.fire({
+        title: `Reject Transfer ${trfNo}?`,
+        text: 'No stock levels will be changed. Optionally enter a reason for rejection:',
+        input: 'text',
+        inputPlaceholder: 'e.g. Incorrect quantities or wrong branch...',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#e11d48',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: '<i class="fa-solid fa-xmark mr-1"></i> Reject Transfer',
+        cancelButtonText: 'Cancel',
+        reverseButtons: true
+    }).then((result) => {
+        if (result.isConfirmed) {
+            const input = form.querySelector('input[name="rejection_reason"]');
+            if (input) input.value = result.value || '';
+            form.submit();
+        }
+    });
+}
+</script>
+@endpush
 @endsection

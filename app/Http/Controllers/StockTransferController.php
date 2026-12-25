@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
-use App\Models\Product;
 use App\Models\ProductBatch;
 use App\Models\StockTransfer;
 use App\Models\StockTransferItem;
@@ -17,33 +16,32 @@ use Illuminate\Validation\Rule;
 class StockTransferController extends Controller
 {
     /**
-     * Monitor all Inter-Branch Stock Transfers (Internal GRNs).
-     * Non-monetary stock movements between branches of the same shop owner (tenant).
+     * Monitor all Inter-Branch Stock Transfers (Internal GRNs) with Approval Workflow.
      */
     public function index(Request $request)
     {
         $user = Auth::user();
+        if (!$user->hasPermission('view_stock_transfers') && !$user->hasPermission('create_stock_transfers')) {
+            abort(403, 'You do not have permission to view Inter-Branch Stock Transfers.');
+        }
+
         $tenantId = (int) $user->tenant_id;
         Branch::ensureMainBranchForTenant($tenantId);
 
         $branches = Branch::orderByDesc('is_main')->orderBy('name')->get();
         $lockedBranchId = $user->isLockedToBranch() ? $user->activeBranchId() : null;
 
-        $query = StockTransfer::with(['fromBranch', 'toBranch', 'creator', 'receiver', 'items.product'])
-            ->latest('transfer_date')
-            ->latest('id');
+        $baseQuery = StockTransfer::query();
 
         if ($lockedBranchId) {
-            // Branch staff can monitor outgoing transfers from their branch and incoming transfers to their branch
-            $query->where(function ($q) use ($lockedBranchId) {
+            $baseQuery->where(function ($q) use ($lockedBranchId) {
                 $q->where('from_branch_id', $lockedBranchId)
                   ->orWhere('to_branch_id', $lockedBranchId);
             });
         } elseif ($user->activeBranchId()) {
-            // Admin filtered to a specific active branch
             $activeId = $user->activeBranchId();
             if (!$request->filled('from_branch_id') && !$request->filled('to_branch_id')) {
-                $query->where(function ($q) use ($activeId) {
+                $baseQuery->where(function ($q) use ($activeId) {
                     $q->where('from_branch_id', $activeId)
                       ->orWhere('to_branch_id', $activeId);
                 });
@@ -51,50 +49,62 @@ class StockTransferController extends Controller
         }
 
         if ($request->filled('from_branch_id')) {
-            $query->where('from_branch_id', (int) $request->from_branch_id);
+            $baseQuery->where('from_branch_id', (int) $request->from_branch_id);
         }
         if ($request->filled('to_branch_id')) {
-            $query->where('to_branch_id', (int) $request->to_branch_id);
+            $baseQuery->where('to_branch_id', (int) $request->to_branch_id);
         }
         if ($request->filled('status')) {
-            $query->where('status', $request->status);
+            $baseQuery->where('status', $request->status);
         }
         if ($request->filled('start_date')) {
-            $query->whereDate('transfer_date', '>=', $request->start_date);
+            $baseQuery->whereDate('transfer_date', '>=', $request->start_date);
         }
         if ($request->filled('end_date')) {
-            $query->whereDate('transfer_date', '<=', $request->end_date);
+            $baseQuery->whereDate('transfer_date', '<=', $request->end_date);
         }
 
-        $statsAgg = (clone $query)
+        // Pure aggregate query without ORDER BY (avoids MySQL ONLY_FULL_GROUP_BY error 1140)
+        $statsAgg = (clone $baseQuery)
+            ->reorder()
             ->selectRaw("
                 COUNT(*) as total_transfers,
-                COALESCE(SUM(CASE WHEN status = 'in_transit' THEN 1 ELSE 0 END), 0) as in_transit_count,
+                COALESCE(SUM(CASE WHEN status = 'pending_approval' THEN 1 ELSE 0 END), 0) as pending_count,
                 COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) as completed_count,
-                COALESCE(SUM(CASE WHEN status != 'cancelled' THEN total_quantity ELSE 0 END), 0) as total_units_moved,
-                COALESCE(SUM(CASE WHEN status != 'cancelled' THEN reference_cost_value ELSE 0 END), 0) as total_ref_value
+                COALESCE(SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END), 0) as rejected_count,
+                COALESCE(SUM(CASE WHEN status = 'completed' THEN total_quantity ELSE 0 END), 0) as total_units_moved,
+                COALESCE(SUM(CASE WHEN status = 'completed' THEN reference_cost_value ELSE 0 END), 0) as total_ref_value
             ")
             ->first();
 
         $stats = [
             'total_transfers' => (int) ($statsAgg->total_transfers ?? 0),
-            'in_transit_count' => (int) ($statsAgg->in_transit_count ?? 0),
+            'pending_count' => (int) ($statsAgg->pending_count ?? 0),
             'completed_count' => (int) ($statsAgg->completed_count ?? 0),
+            'rejected_count' => (int) ($statsAgg->rejected_count ?? 0),
             'total_units_moved' => (int) ($statsAgg->total_units_moved ?? 0),
             'total_ref_value' => (float) ($statsAgg->total_ref_value ?? 0),
         ];
 
-        $transfers = $query->paginate(20);
+        $transfers = (clone $baseQuery)
+            ->with(['fromBranch', 'toBranch', 'creator', 'approver', 'rejector', 'receiver'])
+            ->orderByDesc('transfer_date')
+            ->orderByDesc('id')
+            ->paginate(20);
 
         return view('transfers.index', compact('transfers', 'branches', 'stats', 'lockedBranchId'));
     }
 
     /**
-     * Show Inter-Branch Stock Transfer (Internal GRN) creation form.
+     * Show Inter-Branch Stock Transfer (Internal GRN) request form.
      */
     public function create()
     {
         $user = Auth::user();
+        if (!$user->hasPermission('create_stock_transfers')) {
+            abort(403, 'You do not have permission to create Inter-Branch Stock Transfers.');
+        }
+
         $tenantId = (int) $user->tenant_id;
         Branch::ensureMainBranchForTenant($tenantId);
 
@@ -134,7 +144,6 @@ class StockTransferController extends Controller
             return response()->json(['batches' => []]);
         }
 
-        // Verify branch belongs to this tenant
         $branchExists = Branch::where('id', $branchId)->where('tenant_id', $tenantId)->exists();
         if (!$branchExists) {
             return response()->json(['batches' => []], 403);
@@ -185,11 +194,16 @@ class StockTransferController extends Controller
     }
 
     /**
-     * Execute an Inter-Branch Stock Transfer (Internal GRN — Non-Monetary Movement).
+     * Submit an Inter-Branch Stock Transfer Request (status = pending_approval).
+     * Does NOT adjust stock until an authorized approver approves the transfer!
      */
     public function store(Request $request)
     {
         $user = Auth::user();
+        if (!$user->hasPermission('create_stock_transfers')) {
+            abort(403, 'You do not have permission to create Inter-Branch Stock Transfers.');
+        }
+
         $tenantId = (int) $user->tenant_id;
 
         if ($user->isLockedToBranch()) {
@@ -209,7 +223,6 @@ class StockTransferController extends Controller
                 Rule::exists('branches', 'id')->where(fn($q) => $q->where('tenant_id', $tenantId)->where('is_active', true)),
             ],
             'transfer_date' => 'required|date',
-            'transfer_mode' => 'required|in:completed,in_transit',
             'notes' => 'nullable|string|max:1000',
             'items' => 'required|array|min:1',
             'items.*.source_batch_id' => 'required|integer',
@@ -220,7 +233,6 @@ class StockTransferController extends Controller
             $transfer = DB::transaction(function () use ($validated, $user, $tenantId) {
                 $fromBranchId = (int) $validated['from_branch_id'];
                 $toBranchId = (int) $validated['to_branch_id'];
-                $isInstantReceive = ($validated['transfer_mode'] === 'completed');
 
                 $transferNumber = 'TRF-' . date('Ymd') . '-' . strtoupper(Str::random(4));
                 while (StockTransfer::withoutGlobalScopes()->where('transfer_number', $transferNumber)->exists()) {
@@ -233,85 +245,127 @@ class StockTransferController extends Controller
                     'from_branch_id' => $fromBranchId,
                     'to_branch_id' => $toBranchId,
                     'transfer_date' => $validated['transfer_date'],
-                    'status' => $isInstantReceive ? 'completed' : 'in_transit',
+                    'status' => 'pending_approval',
                     'total_items' => 0,
                     'total_quantity' => 0,
                     'reference_cost_value' => 0,
                     'notes' => $validated['notes'] ?? null,
                     'created_by' => $user->id,
-                    'received_by' => $isInstantReceive ? $user->id : null,
-                    'received_at' => $isInstantReceive ? now() : null,
                 ]);
 
-                $totalQty = 0;
-                $totalItems = 0;
-                $totalRefCost = 0.0;
+                $totals = $this->syncTransferItems($transfer, $tenantId, $fromBranchId, $validated['items']);
 
-                foreach ($validated['items'] as $line) {
-                    $qty = (int) $line['quantity'];
-                    $sourceBatch = ProductBatch::withoutGlobalScope('branch')
-                        ->where('id', (int) $line['source_batch_id'])
-                        ->where('tenant_id', $tenantId)
-                        ->where('branch_id', $fromBranchId)
-                        ->lockForUpdate()
-                        ->first();
-
-                    if (!$sourceBatch) {
-                        throw new Exception('Selected batch does not belong to the source branch.');
-                    }
-
-                    if ($sourceBatch->stock_quantity < $qty) {
-                        $prodName = $sourceBatch->product?->brand_name ?? 'Item';
-                        throw new Exception("Insufficient stock for '{$prodName}' (Batch {$sourceBatch->batch_number}): Available {$sourceBatch->stock_quantity}, Requested {$qty}.");
-                    }
-
-                    // 1. Deduct from Source Branch batch
-                    $sourceBatch->stock_quantity -= $qty;
-                    $sourceBatch->save();
-
-                    // 2. If instant transfer, immediately credit Destination Branch batch (Internal GRN)
-                    $destBatchId = null;
-                    if ($isInstantReceive) {
-                        $destBatch = $this->creditDestinationBranchBatch($tenantId, $toBranchId, $sourceBatch, $qty);
-                        $destBatchId = $destBatch->id;
-                    }
-
-                    $unitCost = (float) $sourceBatch->purchase_cost;
-                    $unitRetail = (float) $sourceBatch->selling_price;
-
-                    StockTransferItem::create([
-                        'tenant_id' => $tenantId,
-                        'stock_transfer_id' => $transfer->id,
-                        'product_id' => $sourceBatch->product_id,
-                        'source_batch_id' => $sourceBatch->id,
-                        'dest_batch_id' => $destBatchId,
-                        'batch_number' => $sourceBatch->batch_number,
-                        'expiry_date' => $sourceBatch->expiry_date,
-                        'quantity' => $qty,
-                        'unit_cost_snapshot' => $unitCost,
-                        'unit_retail_snapshot' => $unitRetail,
-                    ]);
-
-                    $totalItems++;
-                    $totalQty += $qty;
-                    $totalRefCost += ($qty * $unitCost);
-                }
-
-                $transfer->update([
-                    'total_items' => $totalItems,
-                    'total_quantity' => $totalQty,
-                    'reference_cost_value' => round($totalRefCost, 2),
-                ]);
+                $transfer->update($totals);
 
                 return $transfer;
             });
 
-            $modeLabel = $transfer->status === 'completed'
-                ? 'completed and stock levels updated at both branches'
-                : 'dispatched (In Transit) — awaiting destination branch receipt';
-
             return redirect()->route('transfers.show', $transfer->id)
-                ->with('success', "Internal Stock Transfer {$transfer->transfer_number} {$modeLabel}.");
+                ->with('success', "Transfer request {$transfer->transfer_number} submitted for approval. Stock will update only after approval.");
+        } catch (Exception $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+    }
+
+    /**
+     * Show Edit form for a Pending Approval transfer.
+     */
+    public function edit(StockTransfer $stockTransfer)
+    {
+        $user = Auth::user();
+        if (!$user->hasPermission('edit_stock_transfers')) {
+            abort(403, 'You do not have permission to edit Inter-Branch Stock Transfers.');
+        }
+
+        if ($stockTransfer->status !== 'pending_approval') {
+            return redirect()->route('transfers.show', $stockTransfer->id)
+                ->with('error', 'Only Pending Approval transfers can be edited.');
+        }
+
+        if ($user->isLockedToBranch() && (int) $stockTransfer->from_branch_id !== (int) $user->activeBranchId()) {
+            abort(403, 'You can only edit pending transfers dispatched from your assigned branch.');
+        }
+
+        $stockTransfer->load(['fromBranch', 'toBranch', 'items.product', 'items.sourceBatch']);
+
+        $branches = Branch::where('is_active', true)
+            ->orderByDesc('is_main')
+            ->orderBy('name')
+            ->get();
+
+        $lockedBranchId = $user->isLockedToBranch() ? $user->activeBranchId() : null;
+
+        return view('transfers.edit', compact('stockTransfer', 'branches', 'lockedBranchId'));
+    }
+
+    /**
+     * Update a Pending Approval transfer (before approval).
+     */
+    public function update(Request $request, StockTransfer $stockTransfer)
+    {
+        $user = Auth::user();
+        if (!$user->hasPermission('edit_stock_transfers')) {
+            abort(403, 'You do not have permission to edit Inter-Branch Stock Transfers.');
+        }
+
+        if ($stockTransfer->status !== 'pending_approval') {
+            return redirect()->route('transfers.show', $stockTransfer->id)
+                ->with('error', 'Only Pending Approval transfers can be edited.');
+        }
+
+        $tenantId = (int) $user->tenant_id;
+
+        if ($user->isLockedToBranch()) {
+            if ((int) $stockTransfer->from_branch_id !== (int) $user->activeBranchId()) {
+                abort(403, 'You can only edit pending transfers dispatched from your assigned branch.');
+            }
+            $request->merge(['from_branch_id' => $stockTransfer->from_branch_id]);
+        }
+
+        $validated = $request->validate([
+            'from_branch_id' => [
+                'required',
+                'integer',
+                Rule::exists('branches', 'id')->where(fn($q) => $q->where('tenant_id', $tenantId)->where('is_active', true)),
+            ],
+            'to_branch_id' => [
+                'required',
+                'integer',
+                'different:from_branch_id',
+                Rule::exists('branches', 'id')->where(fn($q) => $q->where('tenant_id', $tenantId)->where('is_active', true)),
+            ],
+            'transfer_date' => 'required|date',
+            'notes' => 'nullable|string|max:1000',
+            'items' => 'required|array|min:1',
+            'items.*.source_batch_id' => 'required|integer',
+            'items.*.quantity' => 'required|integer|min:1',
+        ]);
+
+        try {
+            DB::transaction(function () use ($stockTransfer, $validated, $user, $tenantId) {
+                $lockedTransfer = StockTransfer::where('id', $stockTransfer->id)->lockForUpdate()->firstOrFail();
+                if ($lockedTransfer->status !== 'pending_approval') {
+                    throw new Exception('This transfer is no longer pending approval and cannot be edited.');
+                }
+
+                $fromBranchId = (int) $validated['from_branch_id'];
+                $toBranchId = (int) $validated['to_branch_id'];
+
+                $lockedTransfer->items()->delete();
+
+                $totals = $this->syncTransferItems($lockedTransfer, $tenantId, $fromBranchId, $validated['items']);
+
+                $lockedTransfer->update(array_merge($totals, [
+                    'from_branch_id' => $fromBranchId,
+                    'to_branch_id' => $toBranchId,
+                    'transfer_date' => $validated['transfer_date'],
+                    'notes' => $validated['notes'] ?? null,
+                    'updated_by' => $user->id,
+                ]));
+            });
+
+            return redirect()->route('transfers.show', $stockTransfer->id)
+                ->with('success', "Pending transfer {$stockTransfer->transfer_number} updated successfully.");
         } catch (Exception $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
@@ -323,6 +377,10 @@ class StockTransferController extends Controller
     public function show(StockTransfer $stockTransfer)
     {
         $user = Auth::user();
+        if (!$user->hasPermission('view_stock_transfers') && !$user->hasPermission('create_stock_transfers')) {
+            abort(403, 'You do not have permission to view Inter-Branch Stock Transfers.');
+        }
+
         if ($user->isLockedToBranch()) {
             $myBranchId = (int) $user->activeBranchId();
             if ((int) $stockTransfer->from_branch_id !== $myBranchId && (int) $stockTransfer->to_branch_id !== $myBranchId) {
@@ -330,22 +388,142 @@ class StockTransferController extends Controller
             }
         }
 
-        $stockTransfer->load(['fromBranch', 'toBranch', 'creator', 'receiver', 'items.product']);
+        $stockTransfer->load(['fromBranch', 'toBranch', 'creator', 'approver', 'rejector', 'receiver', 'updater', 'items.product']);
 
         return view('transfers.show', compact('stockTransfer'));
     }
 
     /**
-     * Confirm Receipt (Internal GRN) at Destination Branch for an In-Transit transfer.
+     * Approve a Pending Stock Transfer:
+     * Atomically verifies source stock, deducts from source branch, credits destination branch, and marks Completed.
+     */
+    public function approve(StockTransfer $stockTransfer)
+    {
+        $user = Auth::user();
+        if (!$user->hasPermission('approve_stock_transfers')) {
+            abort(403, 'You do not have permission to approve Inter-Branch Stock Transfers.');
+        }
+
+        $tenantId = (int) $user->tenant_id;
+
+        if ($user->isLockedToBranch()) {
+            $myBranchId = (int) $user->activeBranchId();
+            if ((int) $stockTransfer->from_branch_id !== $myBranchId && (int) $stockTransfer->to_branch_id !== $myBranchId) {
+                abort(403, 'You can only approve stock transfers involving your assigned branch.');
+            }
+        }
+
+        if ($stockTransfer->status !== 'pending_approval') {
+            return back()->with('error', 'Only Pending Approval transfers can be approved.');
+        }
+
+        try {
+            DB::transaction(function () use ($stockTransfer, $user, $tenantId) {
+                $lockedTransfer = StockTransfer::where('id', $stockTransfer->id)->lockForUpdate()->firstOrFail();
+                if ($lockedTransfer->status !== 'pending_approval') {
+                    throw new Exception('This transfer has already been processed.');
+                }
+
+                $lockedTransfer->load('items.product');
+
+                foreach ($lockedTransfer->items as $item) {
+                    $qty = (int) $item->quantity;
+
+                    $sourceBatch = ProductBatch::withoutGlobalScope('branch')
+                        ->where('id', (int) $item->source_batch_id)
+                        ->where('tenant_id', $tenantId)
+                        ->where('branch_id', (int) $lockedTransfer->from_branch_id)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (!$sourceBatch) {
+                        $prodName = $item->product?->brand_name ?? 'Item';
+                        throw new Exception("Source batch {$item->batch_number} for '{$prodName}' no longer exists in {$lockedTransfer->fromBranch?->name}.");
+                    }
+
+                    if ($sourceBatch->stock_quantity < $qty) {
+                        $prodName = $item->product?->brand_name ?? 'Item';
+                        throw new Exception("Cannot approve: Insufficient stock for '{$prodName}' (Batch {$sourceBatch->batch_number}) at {$lockedTransfer->fromBranch?->name}. Available: {$sourceBatch->stock_quantity}, Requested: {$qty}.");
+                    }
+
+                    // 1. Deduct from Source Branch
+                    $sourceBatch->stock_quantity -= $qty;
+                    $sourceBatch->save();
+
+                    // 2. Credit Destination Branch (Internal GRN)
+                    $destBatch = $this->creditDestinationBranchBatch(
+                        $tenantId,
+                        (int) $lockedTransfer->to_branch_id,
+                        $sourceBatch,
+                        $qty,
+                        $item
+                    );
+
+                    $item->dest_batch_id = $destBatch->id;
+                    $item->save();
+                }
+
+                $lockedTransfer->update([
+                    'status' => 'completed',
+                    'approved_by' => $user->id,
+                    'approved_at' => now(),
+                    'received_by' => $user->id,
+                    'received_at' => now(),
+                ]);
+            });
+
+            return back()->with('success', "Transfer {$stockTransfer->transfer_number} APPROVED! Stock levels updated at both branches.");
+        } catch (Exception $e) {
+            return back()->with('error', $e->getMessage());
+        }
+    }
+
+    /**
+     * Reject a Pending Stock Transfer (zero stock impact, records rejection reason & approver).
+     */
+    public function reject(Request $request, StockTransfer $stockTransfer)
+    {
+        $user = Auth::user();
+        if (!$user->hasPermission('reject_stock_transfers')) {
+            abort(403, 'You do not have permission to reject Inter-Branch Stock Transfers.');
+        }
+
+        if ($user->isLockedToBranch()) {
+            $myBranchId = (int) $user->activeBranchId();
+            if ((int) $stockTransfer->from_branch_id !== $myBranchId && (int) $stockTransfer->to_branch_id !== $myBranchId) {
+                abort(403, 'You can only reject stock transfers involving your assigned branch.');
+            }
+        }
+
+        if ($stockTransfer->status !== 'pending_approval') {
+            return back()->with('error', 'Only Pending Approval transfers can be rejected.');
+        }
+
+        $validated = $request->validate([
+            'rejection_reason' => 'nullable|string|max:500',
+        ]);
+
+        $stockTransfer->update([
+            'status' => 'rejected',
+            'rejected_by' => $user->id,
+            'rejected_at' => now(),
+            'rejection_reason' => !empty($validated['rejection_reason']) ? trim($validated['rejection_reason']) : 'Rejected by reviewer',
+        ]);
+
+        return back()->with('success', "Transfer {$stockTransfer->transfer_number} has been REJECTED. No stock levels were modified.");
+    }
+
+    /**
+     * Confirm Receipt for legacy In-Transit transfers.
      */
     public function receive(StockTransfer $stockTransfer)
     {
         $user = Auth::user();
-        $tenantId = (int) $user->tenant_id;
-
-        if ($user->isLockedToBranch() && (int) $stockTransfer->to_branch_id !== (int) $user->activeBranchId()) {
-            abort(403, 'Only the destination branch staff or Shop Admin can confirm receipt.');
+        if (!$user->hasPermission('approve_stock_transfers')) {
+            abort(403, 'You do not have permission to confirm receipt of Inter-Branch Stock Transfers.');
         }
+
+        $tenantId = (int) $user->tenant_id;
 
         if ($stockTransfer->status !== 'in_transit') {
             return back()->with('error', 'Only In-Transit transfers can be received.');
@@ -373,6 +551,8 @@ class StockTransferController extends Controller
 
             $lockedTransfer->update([
                 'status' => 'completed',
+                'approved_by' => $user->id,
+                'approved_at' => now(),
                 'received_by' => $user->id,
                 'received_at' => now(),
             ]);
@@ -387,8 +567,8 @@ class StockTransferController extends Controller
     public function cancel(StockTransfer $stockTransfer)
     {
         $user = Auth::user();
-        if ($user->isLockedToBranch() && (int) $stockTransfer->from_branch_id !== (int) $user->activeBranchId()) {
-            abort(403, 'Only the dispatching branch or Shop Admin can cancel this transfer.');
+        if (!$user->hasPermission('reject_stock_transfers')) {
+            abort(403, 'You do not have permission to cancel Inter-Branch Stock Transfers.');
         }
 
         if ($stockTransfer->status !== 'in_transit') {
@@ -418,6 +598,60 @@ class StockTransferController extends Controller
         });
 
         return back()->with('success', "Transfer {$stockTransfer->transfer_number} cancelled and stock returned to {$stockTransfer->fromBranch->name}.");
+    }
+
+    /**
+     * Validate and save transfer line items without deducting stock (stock moves only on approval).
+     */
+    protected function syncTransferItems(StockTransfer $transfer, int $tenantId, int $fromBranchId, array $items): array
+    {
+        $totalQty = 0;
+        $totalItems = 0;
+        $totalRefCost = 0.0;
+
+        foreach ($items as $line) {
+            $qty = (int) $line['quantity'];
+            $sourceBatch = ProductBatch::withoutGlobalScope('branch')
+                ->where('id', (int) $line['source_batch_id'])
+                ->where('tenant_id', $tenantId)
+                ->where('branch_id', $fromBranchId)
+                ->first();
+
+            if (!$sourceBatch) {
+                throw new Exception('One of the selected batches does not belong to the source branch.');
+            }
+
+            if ($sourceBatch->stock_quantity < $qty) {
+                $prodName = $sourceBatch->product?->brand_name ?? 'Item';
+                throw new Exception("Insufficient stock for '{$prodName}' (Batch {$sourceBatch->batch_number}): Available {$sourceBatch->stock_quantity}, Requested {$qty}.");
+            }
+
+            $unitCost = (float) $sourceBatch->purchase_cost;
+            $unitRetail = (float) $sourceBatch->selling_price;
+
+            StockTransferItem::create([
+                'tenant_id' => $tenantId,
+                'stock_transfer_id' => $transfer->id,
+                'product_id' => $sourceBatch->product_id,
+                'source_batch_id' => $sourceBatch->id,
+                'dest_batch_id' => null,
+                'batch_number' => $sourceBatch->batch_number,
+                'expiry_date' => $sourceBatch->expiry_date,
+                'quantity' => $qty,
+                'unit_cost_snapshot' => $unitCost,
+                'unit_retail_snapshot' => $unitRetail,
+            ]);
+
+            $totalItems++;
+            $totalQty += $qty;
+            $totalRefCost += ($qty * $unitCost);
+        }
+
+        return [
+            'total_items' => $totalItems,
+            'total_quantity' => $totalQty,
+            'reference_cost_value' => round($totalRefCost, 2),
+        ];
     }
 
     /**

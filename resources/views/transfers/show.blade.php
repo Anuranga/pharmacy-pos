@@ -8,29 +8,40 @@
     <!-- Top Actions (No Print) -->
     <div class="no-print flex flex-wrap items-center justify-between gap-3">
         <a href="{{ route('transfers.index') }}" class="text-xs font-semibold text-slate-500 hover:text-slate-800 inline-flex items-center gap-1.5">
-            <i class="fa-solid fa-arrow-left"></i> Back to Inter-Branch Transfers
+            <i class="fa-solid fa-arrow-left"></i> Back to Transfer Audit Monitor
         </a>
 
         <div class="flex flex-wrap items-center gap-2">
-            @if($stockTransfer->status === 'in_transit')
-                @if(auth()->user()->isAdmin() || (int) auth()->user()->activeBranchId() === (int) $stockTransfer->to_branch_id)
-                <form method="POST" action="{{ route('transfers.receive', $stockTransfer->id) }}" class="inline">
+            @if($stockTransfer->status === 'pending_approval')
+                @if(auth()->user()->hasPermission('approve_stock_transfers'))
+                <form method="POST" action="{{ route('transfers.approve', $stockTransfer->id) }}" class="inline"
+                      onsubmit="return confirm('Approve {{ $stockTransfer->transfer_number }}? This will deduct {{ $stockTransfer->total_quantity }} units from {{ addslashes($stockTransfer->fromBranch->name ?? '') }} and add them to {{ addslashes($stockTransfer->toBranch->name ?? '') }}.')">
                     @csrf
                     <button type="submit"
                             class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm cursor-pointer flex items-center gap-1.5">
                         <i class="fa-solid fa-circle-check"></i>
-                        <span>Confirm Internal GRN Receipt</span>
+                        <span>Approve &amp; Execute Transfer</span>
                     </button>
                 </form>
                 @endif
 
-                @if(auth()->user()->isAdmin() || (int) auth()->user()->activeBranchId() === (int) $stockTransfer->from_branch_id)
-                <form method="POST" action="{{ route('transfers.cancel', $stockTransfer->id) }}" class="inline"
-                      onsubmit="return confirm('Cancel this transfer and return stock to {{ addslashes($stockTransfer->fromBranch->name) }}?')">
+                @if(auth()->user()->hasPermission('edit_stock_transfers'))
+                <a href="{{ route('transfers.edit', $stockTransfer->id) }}"
+                   class="px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 text-xs font-bold flex items-center gap-1.5">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                    <span>Edit Transfer</span>
+                </a>
+                @endif
+
+                @if(auth()->user()->hasPermission('reject_stock_transfers'))
+                <form method="POST" action="{{ route('transfers.reject', $stockTransfer->id) }}" class="inline"
+                      onsubmit="confirmRejectVoucher(event)">
                     @csrf
+                    <input type="hidden" name="rejection_reason" value="">
                     <button type="submit"
-                            class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-xs font-bold cursor-pointer">
-                        <i class="fa-solid fa-ban mr-1"></i> Cancel &amp; Return Stock
+                            class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-xs font-bold cursor-pointer flex items-center gap-1.5">
+                        <i class="fa-solid fa-circle-xmark"></i>
+                        <span>Reject</span>
                     </button>
                 </form>
                 @endif
@@ -60,45 +71,60 @@
                 </div>
             </div>
             <div class="text-left sm:text-right space-y-1">
-                @if($stockTransfer->status === 'completed')
-                    <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                        COMPLETED (STOCK UPDATED)
-                    </span>
-                @elseif($stockTransfer->status === 'in_transit')
+                @if($stockTransfer->status === 'pending_approval')
                     <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
-                        IN TRANSIT (AWAITING RECEIPT)
+                        PENDING APPROVAL (STOCK NOT MOVED YET)
+                    </span>
+                @elseif($stockTransfer->status === 'completed')
+                    <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                        APPROVED &amp; COMPLETED (STOCK UPDATED)
+                    </span>
+                @elseif($stockTransfer->status === 'rejected')
+                    <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-300">
+                        REJECTED (NO STOCK MOVED)
                     </span>
                 @else
-                    <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-300">
-                        CANCELLED
+                    <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300">
+                        {{ strtoupper(str_replace('_', ' ', $stockTransfer->status)) }}
                     </span>
                 @endif
                 <div class="text-[11px] font-bold text-sky-700">Non-Monetary Internal Stock Movement (Rs. 0.00 Billing)</div>
             </div>
         </div>
 
+        @if($stockTransfer->status === 'rejected' && $stockTransfer->rejection_reason)
+        <div class="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900">
+            <strong>Rejection Reason:</strong> {{ $stockTransfer->rejection_reason }}
+            @if($stockTransfer->rejector)
+            <span class="text-rose-600 ml-2">&mdash; {{ $stockTransfer->rejector->name }} ({{ $stockTransfer->rejected_at?->format('d M Y, h:i A') }})</span>
+            @endif
+        </div>
+        @endif
+
         <!-- Branch Route Cards -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
-                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">From Branch (Dispatched By)</div>
+                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">From Branch (Source)</div>
                 <div class="text-base font-extrabold text-slate-900">{{ $stockTransfer->fromBranch->name ?? '—' }}</div>
                 <div class="font-mono text-slate-500">Code: {{ $stockTransfer->fromBranch->code ?? '—' }}</div>
-                @if($stockTransfer->fromBranch?->address)
-                <div class="text-slate-500">{{ $stockTransfer->fromBranch->address }}</div>
+                <div class="pt-1 text-slate-600">Requested by: <strong>{{ $stockTransfer->creator->name ?? '—' }}</strong></div>
+                @if($stockTransfer->updater)
+                <div class="text-slate-500">Last edited by: <strong>{{ $stockTransfer->updater->name }}</strong></div>
                 @endif
-                <div class="pt-1 text-slate-600">Dispatched by: <strong>{{ $stockTransfer->creator->name ?? '—' }}</strong></div>
             </div>
 
             <div class="p-4 rounded-2xl bg-sky-50/60 border border-sky-200 space-y-1">
-                <div class="text-[10px] font-bold uppercase tracking-wider text-sky-700">To Branch (Internal GRN Receiver)</div>
+                <div class="text-[10px] font-bold uppercase tracking-wider text-sky-700">To Branch (Internal GRN Destination)</div>
                 <div class="text-base font-extrabold text-slate-900">{{ $stockTransfer->toBranch->name ?? '—' }}</div>
                 <div class="font-mono text-slate-500">Code: {{ $stockTransfer->toBranch->code ?? '—' }}</div>
-                @if($stockTransfer->toBranch?->address)
-                <div class="text-slate-500">{{ $stockTransfer->toBranch->address }}</div>
-                @endif
                 <div class="pt-1 text-slate-600">
-                    Received by:
-                    <strong>{{ $stockTransfer->receiver ? $stockTransfer->receiver->name . ' (' . $stockTransfer->received_at?->format('d M Y, h:i A') . ')' : 'Pending Confirmation' }}</strong>
+                    @if($stockTransfer->approver)
+                        Approved by: <strong class="text-emerald-700">{{ $stockTransfer->approver->name }} ({{ $stockTransfer->approved_at?->format('d M Y, h:i A') }})</strong>
+                    @elseif($stockTransfer->rejector)
+                        Rejected by: <strong class="text-rose-700">{{ $stockTransfer->rejector->name }} ({{ $stockTransfer->rejected_at?->format('d M Y, h:i A') }})</strong>
+                    @else
+                        Approval Status: <strong class="text-amber-700">Awaiting Approval</strong>
+                    @endif
                 </div>
             </div>
         </div>
@@ -112,7 +138,7 @@
                         <th class="py-3 px-4">SKU &amp; Item Name</th>
                         <th class="py-3 px-4 font-mono">Batch No</th>
                         <th class="py-3 px-4 font-mono">Expiry Date</th>
-                        <th class="py-3 px-4 text-center">Transferred Qty</th>
+                        <th class="py-3 px-4 text-center">Transfer Qty</th>
                         <th class="py-3 px-4 text-right">Ref. Unit Cost</th>
                         <th class="py-3 px-4 text-right">Ref. Stock Value</th>
                     </tr>
@@ -155,4 +181,30 @@
         @endif
     </div>
 </div>
+
+@push('scripts')
+<script>
+function confirmRejectVoucher(event) {
+    event.preventDefault();
+    const form = event.target;
+    Swal.fire({
+        title: 'Reject Transfer {{ $stockTransfer->transfer_number }}?',
+        text: 'Enter a reason for rejecting this transfer (no stock will be modified):',
+        input: 'text',
+        inputPlaceholder: 'Reason for rejection...',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#e11d48',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Reject Transfer',
+        reverseButtons: true
+    }).then((result) => {
+        if (result.isConfirmed) {
+            form.querySelector('input[name="rejection_reason"]').value = result.value || '';
+            form.submit();
+        }
+    });
+}
+</script>
+@endpush
 @endsection
