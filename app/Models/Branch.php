@@ -58,8 +58,12 @@ class Branch extends Model
     /**
      * Ensure every pharmacy tenant always has at least one Main Branch.
      */
-    public static function ensureMainBranchForTenant(int $tenantId): self
+    public static function ensureMainBranchForTenant(?int $tenantId): ?self
     {
+        if (!$tenantId || $tenantId <= 0) {
+            return null;
+        }
+
         $branch = static::withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
             ->orderByDesc('is_main')
@@ -71,13 +75,16 @@ class Branch extends Model
         }
 
         $tenant = Tenant::find($tenantId);
+        if (!$tenant) {
+            return null;
+        }
 
         return static::withoutGlobalScopes()->create([
-            'tenant_id' => $tenantId,
+            'tenant_id' => $tenant->id,
             'name' => 'Main Branch',
             'code' => 'BR-001',
-            'phone' => $tenant?->phone,
-            'address' => $tenant?->address,
+            'phone' => $tenant->phone,
+            'address' => $tenant->address,
             'is_main' => true,
             'is_active' => true,
         ]);

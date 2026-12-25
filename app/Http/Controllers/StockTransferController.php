@@ -21,6 +21,11 @@ class StockTransferController extends Controller
     public function index(Request $request)
     {
         $user = Auth::user();
+        if (!$user->tenant_id) {
+            return redirect()->route('super-admin.tenants.index')
+                ->with('error', 'Please log in with a Pharmacy Shop account to access Inter-Branch Stock Transfers.');
+        }
+
         if (!$user->hasPermission('view_stock_transfers') && !$user->hasPermission('create_stock_transfers')) {
             abort(403, 'You do not have permission to view Inter-Branch Stock Transfers.');
         }
@@ -101,6 +106,11 @@ class StockTransferController extends Controller
     public function create()
     {
         $user = Auth::user();
+        if (!$user->tenant_id) {
+            return redirect()->route('super-admin.tenants.index')
+                ->with('error', 'Please log in with a Pharmacy Shop account to create Inter-Branch Stock Transfers.');
+        }
+
         if (!$user->hasPermission('create_stock_transfers')) {
             abort(403, 'You do not have permission to create Inter-Branch Stock Transfers.');
         }
